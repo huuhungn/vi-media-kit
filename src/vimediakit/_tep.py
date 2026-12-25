@@ -9,7 +9,10 @@ from collections.abc import Iterator
 @contextlib.contextmanager
 def ghi_nguyen_tu(path: str, duoi: str = ".tmp") -> Iterator[str]:
     """Yield a temporary path next to `path`; it replaces `path` on success and is deleted on any failure (disk full...)."""
-    tmp = path + duoi
+    tmp, n = path + duoi, 0
+    while os.path.exists(tmp):  # may be a file of the user: "clip.mp4.part" next to "clip.mp4"
+        n += 1
+        tmp = f"{path}.{n}{duoi}"
     try:
         yield tmp
         os.replace(tmp, path)

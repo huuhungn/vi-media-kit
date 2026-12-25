@@ -19,7 +19,7 @@ def doc_van_ban(path: str) -> str:
     with open(path, "rb") as f:
         raw = f.read()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16")
+        return raw.decode("utf-16", "replace")  # a truncated file may end in half a character
     be, le = raw[::2].count(0), raw[1::2].count(0)
     if max(be, le) * 5 > len(raw) and min(be, le) * 10 < max(be, le):  # Latin text in UTF-16: every other byte is zero
         try:

@@ -15,6 +15,7 @@ from collections.abc import Callable
 
 from . import procutil
 from ._tep import ghi_nguyen_tu
+from .srt import tach_dong
 from .subtitles import doc_van_ban
 
 STYLE = "FontName=Arial,FontSize=22,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,MarginV=28"
@@ -74,8 +75,8 @@ def render(ffmpeg: str, video: str, out_path: str, srt: str | None = None, audio
         sub_name = None
         if srt:
             sub_name = "sub.srt"
-            with open(os.path.join(work, sub_name), "w", encoding="utf-8") as f:  # ffmpeg only reads UTF-8 reliably
-                f.write(doc_van_ban(srt))
+            with open(os.path.join(work, sub_name), "w", encoding="utf-8", newline="\n") as f:
+                f.write("\n".join(tach_dong(doc_van_ban(srt))))  # ffmpeg only reads UTF-8 with plain line ends reliably
         cmd = build_cmd(ffmpeg, os.path.abspath(video), sub_name, os.path.abspath(audio) if audio else None, tmp_out)
         # stderr goes to a file: a pipe nobody reads fills up on a damaged video and blocks ffmpeg forever
         with open(os.path.join(work, "err.txt"), "w+", encoding="utf-8", errors="replace") as ferr:

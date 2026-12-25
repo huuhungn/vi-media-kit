@@ -1,6 +1,7 @@
 """Download failures a user really meets: full disk, captive portal, a stale .part file, cancelling while waiting."""
 import errno
 import threading
+import time
 import types
 
 import pytest
@@ -108,7 +109,7 @@ def test_cancel_during_the_pause_between_attempts(server, tmp_path, monkeypatch)
     assert sum(slept) < 1
 
 
-@pytest.mark.parametrize("ep", ["http://localhost.example.com", "http://127.0.0.1.example.com", "ftp://localhost"])
+@pytest.mark.parametrize("ep", ["http://localhost.example.com", "http://127.0.0.1.example.com", "ftp://localhost", "http://[bad"])
 def test_plain_http_only_for_this_machine(ep):
     with pytest.raises(modeldl.TaiModelError, match="https"):
         modeldl._check_endpoint(ep)
@@ -123,3 +124,48 @@ def test_paths_with_spaces_and_accents(server, tmp_path):  # noqa: F811
     d = tmp_path / "Mô hình tiếng Việt"
     snap = modeldl.tai("x", REPO, str(d))
     assert "Mô hình" in snap and SHA in snap
+
+
+def test_sign_in_page_does_not_touch_the_partial_file(server, tmp_path, monkeypatch):  # noqa: F811
+    s = _part(tmp_path, MODEL[:-1000])
+    real = _Handler.do_GET
+    page = b"<html>Sign in</html>"
+
+    def do_get(self):
+        if "/resolve/" not in self.path:
+            return real(self)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(page)))
+        self.end_headers()
+        self.wfile.write(page)
+    monkeypatch.setattr(_Handler, "do_GET", do_get)
+    with pytest.raises(modeldl.TaiModelError, match="nội dung khác"):
+        modeldl.tai("x", REPO, str(tmp_path))
+    assert (s / "model.bin.part").read_bytes() == MODEL[:-1000]
+    assert not (s / "config.json").exists()
+
+
+def test_cancel_on_a_slow_connection(server, tmp_path, monkeypatch):  # noqa: F811
+    stop = threading.Event()
+    real = _Handler.do_GET
+
+    def do_get(self):
+        if not self.path.endswith("model.bin"):
+            return real(self)
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(MODEL)))
+        self.end_headers()
+        for _ in range(60):
+            if stop.wait(0.1):
+                return
+            self.wfile.write(b"x" * 100)
+            self.wfile.flush()
+    monkeypatch.setattr(_Handler, "do_GET", do_get)
+    t = time.monotonic()
+    try:
+        with pytest.raises(modeldl.TaiModelError, match="huỷ"):
+            modeldl.tai("x", REPO, str(tmp_path), should_cancel=lambda: time.monotonic() - t > 0.7)
+    finally:
+        stop.set()
+    assert time.monotonic() - t < 4

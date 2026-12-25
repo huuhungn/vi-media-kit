@@ -102,7 +102,7 @@ def dub_cues(cues: list[Cue], synth: Callable[[str], str], ffmpeg: str, out_path
             else:
                 try:
                     y = _load_clip(ffmpeg, src, work, f"c{i}")
-                    loi = None
+                    loi = None if len(y) else DubError("TTS trả về âm thanh rỗng")
                 except Exception as e:  # the TTS returned an empty or damaged file
                     loi = e
             if loi:
