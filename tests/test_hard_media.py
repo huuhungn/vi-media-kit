@@ -25,6 +25,18 @@ def test_ffmpeg_by_name_from_path(tmp_path):
     assert st["doc"] == 1
 
 
+def test_bare_ffmpeg_name_is_not_taken_from_the_current_directory(tmp_path, monkeypatch):
+    exe = tmp_path / "ffmpeg.exe"
+    exe.write_bytes(b"x")
+    exe.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", os.pathsep.join(["", "."]))
+    assert procutil.tim_ffmpeg("ffmpeg.exe") is None
+    assert procutil.tim_ffmpeg(os.path.join(".", "ffmpeg.exe")) == str(exe)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert procutil.tim_ffmpeg("ffmpeg.exe") == str(exe)
+
+
 @needs_ff
 def test_dub_unsorted_cues_keep_their_times(tmp_path):
     cues = [Cue(1, 5.0, 6.0, "sau"), Cue(2, 1.0, 2.0, "trước")]

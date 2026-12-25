@@ -11,9 +11,17 @@ _FLAGS = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" e
 
 
 def tim_ffmpeg(ffmpeg: str) -> str | None:
-    """Absolute path of ffmpeg, given a path or a bare name to look up on PATH; None if there is no such program."""
-    p = ffmpeg if ffmpeg and os.path.isfile(ffmpeg) else shutil.which(ffmpeg or "")
-    return os.path.abspath(p) if p else None
+    """Absolute path of ffmpeg, given a path or a bare name to look up on PATH; None if there is no such program.
+    A bare name is never taken from the current directory, where a downloaded file could pose as ffmpeg."""
+    if not ffmpeg:
+        return None
+    if os.path.dirname(ffmpeg):
+        return os.path.abspath(ffmpeg) if os.path.isfile(ffmpeg) else None
+    for d in os.environ.get("PATH", "").split(os.pathsep):
+        for name in (ffmpeg, ffmpeg + ".exe"):  # which() adds no extension to a full path before Python 3.12
+            if os.path.isabs(d) and (p := shutil.which(os.path.join(d, name))):
+                return p
+    return None
 
 
 def run(cmd, **kw):
