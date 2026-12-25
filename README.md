@@ -15,7 +15,7 @@ User-facing messages are written in Vietnamese, and most function and variable n
 | `vimediakit.render_min` | Burn subtitles into a video and/or replace the audio track, with progress reporting and cancellation (requires ffmpeg) |
 | `vimediakit.modeldl` | Download faster-whisper models from Hugging Face: resume after interruption, sha256 verification, progress reporting, cancellable |
 | `vimediakit.hwprofile` | Detect CPU/RAM/NVIDIA GPU and recommend a model, thread count and beam size |
-| `vimediakit.diagnostics` | Zip diagnostic bundle that automatically redacts sensitive values (keys, tokens, passwords) |
+| `vimediakit.diagnostics` | Zip diagnostic bundle that automatically redacts sensitive values (keys, tokens, passwords) in settings and logs. It works on patterns, so look through the bundle before sending it |
 | `vimediakit.errors` | Turn technical exceptions into clear Vietnamese messages |
 | `vimediakit.netmode` | Offline mode (environment variable `VIMEDIA_OFFLINE=1`) |
 | `vimediakit.history`, `applog`, `procutil`, `mediainfo` | Atomic history writes, rotating log + crash log, running subprocesses without flashing a console window, reading video size/duration without ffprobe |

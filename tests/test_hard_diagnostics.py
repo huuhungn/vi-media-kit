@@ -52,6 +52,7 @@ def test_logs_in_the_bundle_are_redacted(tmp_path):
     "api_keys=['SECRET', 'SECRET']", '{"api_keys": ["SECRET"]}', "auth=('user', 'SECRET')", "tokens={'hf': 'SECRET'}",
     "run --api-key SECRET", "['--api-key', 'SECRET']", "('x-api-key', 'SECRET')", "('Authorization', 'Basic SECRET')",
     "https://SECRET@host/x", "http://user:p@SECRET@proxy", "https://x/?sig=SECRET", "https://x/?a=1&Signature=SECRET", "pwd=SECRET",
+    "http://user:a?SECRET@proxy", "http://user:a#SECRET@proxy",
     "Mật khẩu: SECRET", "password: ab,SECRET cd SECRET", "github_pat_SECRET1234567", "sk_live_SECRET1234567",
     "eyJhbGciOiJI.SECRET.SECRET"])
 def test_credential_spellings(line):
@@ -63,6 +64,17 @@ def test_useful_log_text_is_kept():
     text = ("max_tokens=4096 keyint=250\nkeyframes: 12\nhotkey: Ctrl+S\nMissing API key:\n2026-01-01 ERROR x\nthe author: An\n"
             "https://example.com/a@b?design=1\n")
     assert diagnostics.che_van_ban(text) == text
+
+
+def test_numeric_credentials_are_redacted():
+    assert diagnostics.che_van_ban("token=123456 api_key: 42") == "token=*** api_key: ***"
+
+
+def test_utf16_text_appended_to_a_utf8_log_is_redacted(tmp_path):
+    logs = tmp_path / "data" / "logs"
+    logs.mkdir(parents=True)
+    (logs / "a.log").write_bytes("đã chạy\n".encode() + "token=SECRET\n".encode("utf-16-le"))
+    assert _bundle(tmp_path)["logs/a.log"] == "đã chạy\ntoken=***\n"
 
 
 def test_utf16_log_is_redacted(tmp_path):
