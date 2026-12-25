@@ -54,8 +54,12 @@ def _want(fn: str) -> bool:
 
 
 def _check_endpoint(ep: str) -> None:
-    u = urllib.parse.urlsplit(ep)
-    if u.scheme != "https" and not (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost")):
+    try:
+        u = urllib.parse.urlsplit(ep)
+        ok = u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost"))
+    except ValueError:
+        ok = False
+    if not ok:
         raise TaiModelError(f"HF_ENDPOINT phải là https:// (đang là {ep}).")
 
 
@@ -132,13 +136,16 @@ def _tai_file(url: str, dst: str, size: int, sha256: str, step: Callable[[int], 
             with _open(url, hdr) as r:
                 mode = "ab" if have and getattr(r, "status", 200) == 206 else "wb"
                 if mode == "wb":
+                    # a sign-in or error page sent with status 200 must not replace what is already downloaded
+                    if r.headers.get_content_type() == "text/html" or (size and r.headers.get("Content-Length") not in (None, str(size))):
+                        raise http.client.HTTPException("máy chủ trả về nội dung khác")
                     have = 0
                 step(have)
                 with open(part, mode) as f:
                     while True:
                         if cancel():
                             raise TaiModelError("Đã huỷ tải model.")
-                        b = r.read(_CHUNK)
+                        b = r.read1(_CHUNK)  # returns what has arrived, so cancelling is quick on a slow network too
                         if not b:
                             break
                         f.write(b)
@@ -149,6 +156,8 @@ def _tai_file(url: str, dst: str, size: int, sha256: str, step: Callable[[int], 
         except urllib.error.HTTPError as e:
             if e.code == 416 and have:  # the server cannot continue this .part file: start the file again
                 os.remove(part)
+                on_log("   ⚠ Máy chủ không cho nối tiếp file tải dở → tải lại file này từ đầu")
+                continue
             if e.code in (401, 403, 404):
                 raise TaiModelError(f"Hugging Face từ chối tải {os.path.basename(dst)} (mã {e.code}).") from e
             last = e
