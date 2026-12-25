@@ -17,6 +17,11 @@ Cookie: sid=SECRET-4; other=SECRET-5
 {"password": "SECRET-6 with spaces", "lang": "vi"}
 Proxy http://user:SECRET-7@proxy.local:8080
 using sk-SECRET8SECRET8 and hf_SECRET9SECRET9
+Authorization: Token SECRET-10
+headers={'authorization': 'Digest username="SECRET-11", response="SECRET-12"'}
+{"api_key": "SECRET \\" SECRET-13"}
+body="{\\"token\\": \\"SECRET-14\\"}"
+token=b'SECRET-15' password='SECRET it is
 KeyError: 'phu_de'
 tokenizer: vocabulary.txt
 Đã đọc xong 12 câu
@@ -41,9 +46,11 @@ def test_logs_in_the_bundle_are_redacted(tmp_path):
 
 
 def test_settings_strings_are_redacted_and_odd_values_do_not_stop_the_bundle(tmp_path):
-    s = {"url": "https://x.example/?api_key=SECRET", "nested": ({"token": "SECRET"},), "folder": pathlib.Path("phim"), "size": 3}
+    s = {"url": "https://x.example/?api_key=SECRET", "nested": ({"token": "SECRET"},), "folder": pathlib.Path("phim"), "size": 3,
+         "err": RuntimeError("token=SECRET")}
     data = json.loads(_bundle(tmp_path, s)["thiet_lap.json"])
-    assert data == {"url": "https://x.example/?api_key=***", "nested": [{"token": "***"}], "folder": "phim", "size": 3}
+    assert data == {"url": "https://x.example/?api_key=***", "nested": [{"token": "***"}], "folder": "phim", "size": 3,
+                    "err": "token=***"}
 
 
 def test_settings_file_with_bom_is_read(tmp_path):

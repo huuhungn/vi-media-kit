@@ -14,12 +14,15 @@ import zipfile
 from ._tep import ghi_nguyen_tu
 
 _SECRET = re.compile(r"key|token|secret|cookie|password|passwd|auth|credential", re.I)
-_SECRET_TEXT = [(re.compile(p, re.I), r) for p, r in (
-    (r"(cookie[\w-]{0,40}[\"']?\s{0,5}[:=]).*", r"\1 ***"),
+# a quoted value (also from repr(bytes), escaped JSON, or cut off at the end of the line) or a bare word
+_VALUE = r"""(?:b?(?:\\"[^\n]{0,500}?\\"|"(?:\\.|[^"\\\n])*(?:"|$)|'(?:\\.|[^'\\\n])*(?:'|$))|[^\s"',;&]+)"""
+_SECRET_TEXT = [(re.compile(p, re.I | re.M), r) for p, r in (
+    # headers: everything up to the end of the line
+    (r"""((?:cookie|authorization)[\w-]{0,40}\\?["']?\s{0,5}[:=]).*""", r"\1 ***"),
     # name=value and "name": "value"; not KeyError, tokenizer, keyboard, author
-    (r"((?:key|token|secret|password|passwd|authorization|auth(?!or)|credential)(?!error|izer|board)[\w-]{0,40}[\"']?\s{0,5}[:=]\s{0,5})"
-     r"(?:(?:bearer|basic)\s+)?(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;&]+)", r"\1***"),
-    (r"\b(bearer\s+)[^\s\"',;&]+", r"\1***"),
+    (r"""((?:key|token|secret|password|passwd|auth(?!or)|credential)(?!error|izer|board)[\w-]{0,40}\\?["']?\s{0,5}[:=]\s{0,5})"""
+     + _VALUE, r"\1***"),
+    (r"\b(bearer\s+)" + _VALUE, r"\1***"),
     (r"(://[^/\s:@]{0,200}:)[^/\s@]{1,200}@", r"\1***@"),
     (r"\b(?:sk-|hf_|gh[pousr]_|AIza)[\w-]{10,}", "***"),
 )]
@@ -101,7 +104,7 @@ def xuat(data_dir: str, out_zip: str, settings: dict | None = None, app_version:
                     settings = json.load(f)
             except (OSError, ValueError):
                 settings = {}
-        z.writestr("thiet_lap.json", json.dumps(che_bi_mat(settings), ensure_ascii=False, indent=2, default=str))
+        z.writestr("thiet_lap.json", json.dumps(che_bi_mat(settings), ensure_ascii=False, indent=2, default=lambda o: che_van_ban(str(o))))
         logs = os.path.join(data_dir, "logs")
         if os.path.isdir(logs):
             for f in sorted(os.listdir(logs)):
