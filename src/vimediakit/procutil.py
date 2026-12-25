@@ -17,8 +17,11 @@ def tim_ffmpeg(ffmpeg: str) -> str | None:
         return None
     if os.path.dirname(ffmpeg):
         return os.path.abspath(ffmpeg) if os.path.isfile(ffmpeg) else None
+    names = [ffmpeg]
+    if sys.platform == "win32" and not os.path.splitext(ffmpeg)[1]:  # which() adds no extension to a full path before Python 3.12
+        names = [ffmpeg + ext for ext in os.environ.get("PATHEXT", ".EXE").split(os.pathsep) if ext]
     for d in os.environ.get("PATH", "").split(os.pathsep):
-        for name in (ffmpeg, ffmpeg + ".exe"):  # which() adds no extension to a full path before Python 3.12
+        for name in names:
             if os.path.isabs(d) and (p := shutil.which(os.path.join(d, name))):
                 return p
     return None

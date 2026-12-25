@@ -61,6 +61,12 @@ def test_dub_unreadable_clip_is_skipped(tmp_path):
 
 
 @needs_ff
+def test_dub_empty_audio_counts_as_a_failed_cue(tmp_path):
+    with pytest.raises(dubbing.DubError, match="rỗng"):
+        dubbing.dub_cues([Cue(1, 0, 1, "a")], lambda t: _tone(str(tmp_path / "a.wav"), 0), FF, str(tmp_path / "o.wav"))
+
+
+@needs_ff
 def test_dub_fails_when_no_cue_could_be_read(tmp_path):
     def synth(text):
         raise RuntimeError("TTS hỏng")
@@ -158,6 +164,23 @@ def test_render_gives_ffmpeg_utf8_subtitles(tmp_path, fake_ffmpeg):
     out = tmp_path / "o.mp4"
     render_min.render(ff, v, str(out), srt=s)
     assert out.read_bytes().decode("utf-8").splitlines()[2] == "Xin chào các bác, đây là tôi"
+
+
+def test_render_normalizes_line_ends_of_the_subtitles(tmp_path, fake_ffmpeg):
+    ff, _ = fake_ffmpeg("import shutil, sys; shutil.copyfile('sub.srt', sys.argv[1])")
+    v, s = _inputs(tmp_path, b"WEBVTT\r\n\r\n00:00.000 --> 00:01.000\r\nA\r\n")
+    out = tmp_path / "o.mp4"
+    render_min.render(ff, v, str(out), srt=s)
+    assert out.read_bytes() == b"WEBVTT\n\n00:00.000 --> 00:01.000\nA\n"
+
+
+def test_render_does_not_use_a_source_as_its_temporary_file(tmp_path, fake_ffmpeg):
+    ff, _ = fake_ffmpeg("import sys; open(sys.argv[1], 'w').write('new')")
+    _, s = _inputs(tmp_path)
+    src = tmp_path / "clip.mp4.part"
+    src.write_bytes(b"source")
+    render_min.render(ff, str(src), str(tmp_path / "clip.mp4"), srt=s)
+    assert src.read_bytes() == b"source" and (tmp_path / "clip.mp4").read_bytes() == b"new"
 
 
 def test_render_never_overwrites_an_input(tmp_path, fake_ffmpeg):
