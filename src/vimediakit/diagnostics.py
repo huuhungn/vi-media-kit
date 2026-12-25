@@ -15,8 +15,8 @@ from ._tep import ghi_nguyen_tu
 
 _SECRET = re.compile(r"key|token|secret|cookie|password|passwd|passphrase|pwd|auth|credential|mật khẩu", re.I)
 _PASSWORD = r"(?:password|passwd|passphrase|pwd|mật khẩu)"
-# not hotkey, KeyError, tokenizer, keyboard, author
-_NAME = rf"(?:(?<!hot)key|token|secret|{_PASSWORD}|auth(?!or(?!iz))|credential|\bsig(?:nature)?\b)(?!error|izer|board)[\w-]{{0,40}}"
+# not hotkey, keyint, keyframes, KeyError, tokenizer, keyboard, author
+_NAME = rf"(?:(?<!hot)key(?!int|frame)|token|secret|{_PASSWORD}|auth(?!or(?!iz))|credential|\bsig(?:nature)?\b)(?!error|izer|board)[\w-]{{0,40}}"
 _SEP = r"""\\{0,9}["']?[ \t]{0,5}[:=][ \t]{0,5}"""
 # an optional scheme, then a list/tuple/dict (to the end of the line) or a quoted value (also from repr(bytes), escaped JSON,
 # or cut off at the end of the line)
@@ -28,20 +28,21 @@ _SECRET_TEXT = [(re.compile(p, re.I | re.M), r) for p, r in (
     (r"""((?:cookie|authorization)[\w-]{0,40}\\{0,9}["']?[ \t]{0,5}[:=]).*""", r"\1 ***"),
     # a password without quotes may hold any character, so it takes the rest of the line
     (rf"({_PASSWORD}[\w-]{{0,40}}{_SEP}){_QUOTED}|[^\n]+)", r"\1***"),
-    # name=value and "name": "value", except small numbers (max_tokens=4096, keyint=250)
-    (rf"({_NAME}{_SEP})(?!\d{{1,6}}(?:[\s,;&)\]}}]|$)){_VALUE}", r"\1***"),
+    # name=value and "name": "value", except counts (max_tokens=4096)
+    (rf"((?!tokens{_SEP}\d{{1,6}}(?:[\s,;&)\]}}]|$)){_NAME}{_SEP}){_VALUE}", r"\1***"),
     # ("name", "value") and --name value
     (rf"""(["'][\w-]{{0,40}}{_NAME}["'][ \t]{{0,5}},[ \t]{{0,5}}){_VALUE}""", r"\1***"),
     (rf"((?<![\w-])--[\w-]{{0,40}}{_NAME}[ \t]{{1,5}}){_VALUE}", r"\1***"),
     (rf"\b(bearer[ \t]+){_VALUE}", r"\1***"),
-    (r"(://)[^/\s?#]{1,300}@", r"\1***@"),
+    (r"(://)(?:[^/\s?#]{1,300}|[^/\s:@?#]{1,200}:[^/\s@]{1,200})@", r"\1***@"),
     (r"\b(?:sk-|sk_(?=live_|test_|[0-9a-f]{20})|hf_|gh[pousr]_|github_pat_|AIza|AKIA|xox[a-z]-)[\w-]{10,}", "***"),
     (r"\beyJ[\w-]{8,}\.[\w-]+\.[\w-]*", "***"),  # JSON web token
 )]
 
 
 def che_van_ban(text: str) -> str:
-    """Replace credentials in free text (log lines, URLs) with '***'."""
+    """Replace credentials in free text (log lines, URLs) with '***'. This works on patterns: a secret written as plain prose, or on
+    another line than its name, is not recognized."""
     for pat, thay in _SECRET_TEXT:
         text = pat.sub(thay, text)
     return text
@@ -127,7 +128,8 @@ def xuat(data_dir: str, out_zip: str, settings: dict | None = None, app_version:
                         with open(p, "rb") as fh:
                             raw = fh.read()
                         utf16 = raw.startswith((b"\xff\xfe", b"\xfe\xff"))  # PowerShell redirection writes UTF-16
-                        text = raw.decode("utf-16", "replace") if utf16 else raw.decode("utf-8", "surrogateescape")
+                        # zero bytes elsewhere are UTF-16 text appended to another file: without them its names and secrets match again
+                        text = raw.decode("utf-16", "replace") if utf16 else raw.replace(b"\0", b"").decode("utf-8", "surrogateescape")
                         z.writestr(f"logs/{f}", che_van_ban(text).encode("utf-8", "surrogateescape"))
                     except OSError:
                         pass
