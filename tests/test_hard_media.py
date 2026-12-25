@@ -197,7 +197,8 @@ def test_render_gives_ffmpeg_utf8_subtitles(tmp_path, fake_ffmpeg):
     assert out.read_bytes().decode("utf-8").splitlines()[2] == "Xin chào các bác, đây là tôi"
 
 
-@pytest.mark.parametrize(("enc", "text"), [("gbk", "你好，今天天气很好"), ("cp1251", "Привет, как дела"), ("cp1252", "Où ça, Noël ?")])
+@pytest.mark.parametrize(("enc", "text"), [("gbk", "你好，今天天气很好"), ("cp1251", "Привет, как дела"),
+                                             ("cp932", "こんにちは、今日はこの商品を見ましょう。"), ("cp1252", "Où ça, Noël ?")])
 def test_render_refuses_subtitles_in_an_unknown_encoding(tmp_path, fake_ffmpeg, enc, text):
     ff, started = fake_ffmpeg("import sys; open(sys.argv[1], 'w').write('new')")
     v, s = _inputs(tmp_path, f"1\n00:00:00,000 --> 00:00:01,000\n{text}\n".encode(enc))
