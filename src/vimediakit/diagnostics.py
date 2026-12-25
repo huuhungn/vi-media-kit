@@ -34,8 +34,9 @@ _SECRET_TEXT = [(re.compile(p, re.I | re.M), r) for p, r in (
     (rf"""(["'][\w-]{{0,40}}{_NAME}["'][ \t]{{0,5}},[ \t]{{0,5}}){_VALUE}""", r"\1***"),
     (rf"((?<![\w-])--[\w-]{{0,40}}{_NAME}[ \t]{{1,5}}){_VALUE}", r"\1***"),
     (rf"\b(bearer[ \t]+){_VALUE}", r"\1***"),
-    (r"""(://)(?:[^/\s"':@?#]{0,200}:[^/\s"']{1,300}|[^/\s"'?#]{1,300})@""", r"\1***@"),
-    (r"\b(?:sk-|sk_(?=live_|test_|[0-9a-f]{20})|hf_|gh[pousr]_|github_pat_|AIza|AKIA|xox[a-z]-)[\w-]{10,}", "***"),
+    (r"""(://)(?:[^/\s"':@?#]{0,200}:(?!\d{1,5}[?#])[^/\s"']{1,300}|[^/\s"'?#]{1,300})@""", r"\1***@"),
+    (r"\b(?:sk-(?=[\w-]{0,60}\d)|sk_(?=live_|test_|[0-9a-f]{20})|github_pat_|AIza|xox[a-z]-)[\w-]{10,}", "***"),
+    (r"\b(?:hf_|gh[pousr]_|AKIA)[a-z0-9]{12,}\b", "***"),  # letters and digits only, unlike hf_hub_download
     (r"\beyJ[\w-]{8,}\.[\w-]+\.[\w-]*", "***"),  # JSON web token
 )]
 

@@ -53,6 +53,7 @@ def test_logs_in_the_bundle_are_redacted(tmp_path):
     "api_keys=['SECRET', 'SECRET']", '{"api_keys": ["SECRET"]}', "auth=('user', 'SECRET')", "tokens={'hf': 'SECRET'}",
     "run --api-key SECRET", "['--api-key', 'SECRET']", "('x-api-key', 'SECRET')", "('Authorization', 'Basic SECRET')",
     "https://SECRET@host/x", "http://user:p@SECRET@proxy", "https://x/?sig=SECRET", "https://x/?a=1&Signature=SECRET", "pwd=SECRET",
+    "sent Bearer SECRET", "sk-SECRET-abc-123456",
     "http://user:a?SECRET@proxy", "http://user:a#SECRET@proxy", "redis://:SECRET@host", "http://user:a?SECRET@SECRET@proxy",
     "Mật khẩu: SECRET", "password: ab,SECRET cd SECRET", "github_pat_SECRET1234567", "sk_live_SECRET1234567",
     "eyJhbGciOiJI.SECRET.SECRET"])
@@ -64,7 +65,9 @@ def test_credential_spellings(line):
 def test_useful_log_text_is_kept():
     text = ("max_tokens=4096 keyint=250\nkeyframes: 12\nhotkey: Ctrl+S\nMissing API key:\n2026-01-01 ERROR x\nthe author: An\n"
             "https://example.com/a@b?design=1\n"
-            '{"url":"http://localhost:8080","status":500,"user":"a@b.com"}\n')
+            '{"url":"http://localhost:8080","status":500,"user":"a@b.com"}\n'
+            "File x.py, line 3, in hf_hub_download\nHF_HUB_DISABLE_XET=1 hf_transfer_enabled sk-learn-contrib\n"
+            "http://host:8080?mail=a@b.com\n")
     assert diagnostics.che_van_ban(text) == text
 
 

@@ -21,7 +21,7 @@
 - Dubbing: cues out of order keep their own times, a damaged clip from the TTS is skipped like any other failed cue, and an error is
   raised instead of writing a silent file when no cue could be read.
 - Video export: replacing the audio with a shorter track no longer cuts the end of the video; many ffmpeg errors no longer hang the
-  export; ffmpeg is stopped when a callback raises; subtitles in any supported encoding and odd-sized videos work; the target can no
+  export; ffmpeg is stopped when a callback raises; subtitles in UTF-16 or Windows-1258 and odd-sized videos work; the target can no
   longer overwrite the source video, subtitles or audio, also when the path is spelled differently.
 - `ffmpeg` can be given as a bare name found on PATH.
 - The diagnostic bundle now also redacts credentials inside log files and inside strings of the settings; before, only settings whose

@@ -75,8 +75,12 @@ def render(ffmpeg: str, video: str, out_path: str, srt: str | None = None, audio
         sub_name = None
         if srt:
             sub_name = "sub.srt"
+            try:
+                text = doc_van_ban(srt, chac_chan=True)
+            except UnicodeError as e:
+                raise RenderError("Không nhận ra mã hoá của file phụ đề. Hãy lưu lại file dạng UTF-8 rồi thử lại.") from e
             with open(os.path.join(work, sub_name), "w", encoding="utf-8", newline="\n") as f:
-                f.write("\n".join(tach_dong(doc_van_ban(srt))))  # ffmpeg only reads UTF-8 with plain line ends reliably
+                f.write("\n".join(tach_dong(text)))  # ffmpeg only reads UTF-8 with plain line ends reliably
         cmd = build_cmd(ffmpeg, os.path.abspath(video), sub_name, os.path.abspath(audio) if audio else None, tmp_out)
         # stderr goes to a file: a pipe nobody reads fills up on a damaged video and blocks ffmpeg forever
         with open(os.path.join(work, "err.txt"), "w+", encoding="utf-8", errors="replace") as ferr:

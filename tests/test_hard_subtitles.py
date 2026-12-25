@@ -52,10 +52,10 @@ def test_arrow_inside_the_text_is_text():
 
 def test_long_line_without_spaces_is_not_quadratic():
     t = time.perf_counter()
-    assert parse_srt("a" * 20_000 + "-->") == []
-    assert parse_srt("1" * 20_000 + "-->") == []
+    assert parse_srt("a" * 60_000 + "-->") == []
+    assert parse_srt("1" * 60_000 + "-->") == []
     assert parse_srt("\r" * 200_000) == []
-    assert time.perf_counter() - t < 2
+    assert time.perf_counter() - t < 10
 
 
 @pytest.mark.parametrize("fmt", ["srt", "vtt"])
