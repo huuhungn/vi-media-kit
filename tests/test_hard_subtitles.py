@@ -177,7 +177,7 @@ def test_one_damaged_byte_does_not_garble_a_utf8_file(tmp_path):
 def test_truncated_utf16_file(tmp_path):
     p = tmp_path / "a.txt"
     p.write_bytes("Việt".encode("utf-16") + b"x")
-    assert SUB.doc_van_ban(str(p)) == "Việt\ufffd"
+    assert SUB.doc_van_ban(str(p)) == "Việt"
 
 
 def test_empty_file(tmp_path):

@@ -13,18 +13,30 @@ import zipfile
 
 from ._tep import ghi_nguyen_tu
 
-_SECRET = re.compile(r"key|token|secret|cookie|password|passwd|auth|credential", re.I)
-# an optional scheme, then a quoted value (also from repr(bytes), escaped JSON, or cut off at the end of the line) or a bare word
-_VALUE = r"""(?:(?:bearer|basic|digest|token)\s+)?(?:b?(?P<q>\\*["'])(?:(?!(?<!\\)(?P=q))[^\n])*(?:(?P=q)|$)|[^\s"',;&]+)"""
+_SECRET = re.compile(r"key|token|secret|cookie|password|passwd|passphrase|pwd|auth|credential|mật khẩu", re.I)
+_PASSWORD = r"(?:password|passwd|passphrase|pwd|mật khẩu)"
+# not hotkey, KeyError, tokenizer, keyboard, author
+_NAME = rf"(?:(?<!hot)key|token|secret|{_PASSWORD}|auth(?!or(?!iz))|credential|\bsig(?:nature)?\b)(?!error|izer|board)[\w-]{{0,40}}"
+_SEP = r"""\\{0,9}["']?[ \t]{0,5}[:=][ \t]{0,5}"""
+# an optional scheme, then a list/tuple/dict (to the end of the line) or a quoted value (also from repr(bytes), escaped JSON,
+# or cut off at the end of the line)
+_QUOTED = (r"""(?:(?:bearer|basic|digest|token)[ \t]+)?(?:[\[({][^\n]*"""
+           r"""|b?(?P<q>\\*["'])(?:(?!(?<!\\)(?P=q))[^\n])*(?:(?P=q)|$)""")
+_VALUE = _QUOTED + r"""|[^\s"',;&]+)"""
 _SECRET_TEXT = [(re.compile(p, re.I | re.M), r) for p, r in (
     # headers: everything up to the end of the line
-    (r"""((?:cookie|authorization)[\w-]{0,40}\\{0,9}["']?\s{0,5}[:=]).*""", r"\1 ***"),
-    # name=value and "name": "value"; not KeyError, tokenizer, keyboard, author
-    (r"""((?:key|token|secret|password|passwd|auth(?!or)|credential)(?!error|izer|board)[\w-]{0,40}\\{0,9}["']?\s{0,5}[:=]\s{0,5})"""
-     + _VALUE, r"\1***"),
-    (r"\b(bearer\s+)" + _VALUE, r"\1***"),
-    (r"(://[^/\s:@]{0,200}:)[^/\s@]{1,200}@", r"\1***@"),
-    (r"\b(?:sk-|hf_|gh[pousr]_|AIza)[\w-]{10,}", "***"),
+    (r"""((?:cookie|authorization)[\w-]{0,40}\\{0,9}["']?[ \t]{0,5}[:=]).*""", r"\1 ***"),
+    # a password without quotes may hold any character, so it takes the rest of the line
+    (rf"({_PASSWORD}[\w-]{{0,40}}{_SEP}){_QUOTED}|[^\n]+)", r"\1***"),
+    # name=value and "name": "value", except small numbers (max_tokens=4096, keyint=250)
+    (rf"({_NAME}{_SEP})(?!\d{{1,6}}(?:[\s,;&)\]}}]|$)){_VALUE}", r"\1***"),
+    # ("name", "value") and --name value
+    (rf"""(["'][\w-]{{0,40}}{_NAME}["'][ \t]{{0,5}},[ \t]{{0,5}}){_VALUE}""", r"\1***"),
+    (rf"((?<![\w-])--[\w-]{{0,40}}{_NAME}[ \t]{{1,5}}){_VALUE}", r"\1***"),
+    (rf"\b(bearer[ \t]+){_VALUE}", r"\1***"),
+    (r"(://)[^/\s?#]{1,300}@", r"\1***@"),
+    (r"\b(?:sk-|sk_(?=live_|test_|[0-9a-f]{20})|hf_|gh[pousr]_|github_pat_|AIza|AKIA|xox[a-z]-)[\w-]{10,}", "***"),
+    (r"\beyJ[\w-]{8,}\.[\w-]+\.[\w-]*", "***"),  # JSON web token
 )]
 
 
@@ -104,15 +116,19 @@ def xuat(data_dir: str, out_zip: str, settings: dict | None = None, app_version:
                     settings = json.load(f)
             except (OSError, ValueError):
                 settings = {}
-        z.writestr("thiet_lap.json", json.dumps(che_bi_mat(settings), ensure_ascii=False, indent=2, default=lambda o: che_van_ban(str(o))))
+        z.writestr("thiet_lap.json", json.dumps(che_bi_mat(settings), ensure_ascii=False, indent=2, skipkeys=True,
+                                                  default=lambda o: che_van_ban(str(o))).encode("utf-8", "replace"))
         logs = os.path.join(data_dir, "logs")
         if os.path.isdir(logs):
             for f in sorted(os.listdir(logs)):
                 p = os.path.join(logs, f)
                 if os.path.isfile(p) and os.path.getsize(p) < 5_000_000:
                     try:
-                        with open(p, encoding="utf-8", errors="surrogateescape", newline="") as fh:
-                            z.writestr(f"logs/{f}", che_van_ban(fh.read()).encode("utf-8", "surrogateescape"))
+                        with open(p, "rb") as fh:
+                            raw = fh.read()
+                        utf16 = raw.startswith((b"\xff\xfe", b"\xfe\xff"))  # PowerShell redirection writes UTF-16
+                        text = raw.decode("utf-16", "replace") if utf16 else raw.decode("utf-8", "surrogateescape")
+                        z.writestr(f"logs/{f}", che_van_ban(text).encode("utf-8", "surrogateescape"))
                     except OSError:
                         pass
         for sub in ("whisper_models", "piper_models", "cuda", "tts_cache", "tts_out"):

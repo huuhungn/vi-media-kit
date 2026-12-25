@@ -48,10 +48,33 @@ def test_logs_in_the_bundle_are_redacted(tmp_path):
 @pytest.mark.parametrize("line", [
     "X-Auth-Token: Bearer SECRET", "auth=Basic SECRET", "token = Bearer 'SECRET x'", r"{\'token\': \'SECRET\'}",
     r'"{\"token\": \"a\\\"SECRET\"}"', r'{\"token\": \"' + "SECRET" * 200 + r'\"}', r'{\"token\": \"SECRET cut off',
-    r'{\\\"token\\\": \\\"SECRET\\\"}'])
+    r'{\\\"token\\\": \\\"SECRET\\\"}',
+    "api_keys=['SECRET', 'SECRET']", '{"api_keys": ["SECRET"]}', "auth=('user', 'SECRET')", "tokens={'hf': 'SECRET'}",
+    "run --api-key SECRET", "['--api-key', 'SECRET']", "('x-api-key', 'SECRET')", "('Authorization', 'Basic SECRET')",
+    "https://SECRET@host/x", "http://user:p@SECRET@proxy", "https://x/?sig=SECRET", "https://x/?a=1&Signature=SECRET", "pwd=SECRET",
+    "Mật khẩu: SECRET", "password: ab,SECRET cd SECRET", "github_pat_SECRET1234567", "sk_live_SECRET1234567",
+    "eyJhbGciOiJI.SECRET.SECRET"])
 def test_credential_spellings(line):
     out = diagnostics.che_van_ban(f"{line}\nnext line")
     assert "SECRET" not in out and out.endswith("\nnext line")
+
+
+def test_useful_log_text_is_kept():
+    text = ("max_tokens=4096 keyint=250\nkeyframes: 12\nhotkey: Ctrl+S\nMissing API key:\n2026-01-01 ERROR x\nthe author: An\n"
+            "https://example.com/a@b?design=1\n")
+    assert diagnostics.che_van_ban(text) == text
+
+
+def test_utf16_log_is_redacted(tmp_path):
+    logs = tmp_path / "data" / "logs"
+    logs.mkdir(parents=True)
+    (logs / "ps.log").write_bytes("token=SECRET đã chạy".encode("utf-16"))
+    assert _bundle(tmp_path)["logs/ps.log"] == "token=*** đã chạy"
+
+
+def test_settings_that_json_cannot_hold_do_not_stop_the_bundle(tmp_path):
+    data = json.loads(_bundle(tmp_path, {("a", 1): 2, "name": "x\udc80", "ok": True})["thiet_lap.json"])
+    assert data == {"name": "x?", "ok": True}
 
 
 def test_settings_strings_are_redacted_and_odd_values_do_not_stop_the_bundle(tmp_path):
@@ -70,7 +93,7 @@ def test_settings_file_with_bom_is_read(tmp_path):
 
 def test_redaction_is_fast_on_a_huge_line():
     t = time.perf_counter()
-    diagnostics.che_van_ban("a" * 1_000_000 + "key" * 100_000 + "://" * 100_000)
+    diagnostics.che_van_ban("a" * 1_000_000 + "-" * 1_000_000 + "key" * 100_000 + "://" * 100_000)
     assert time.perf_counter() - t < 5
 
 
@@ -86,7 +109,7 @@ def test_failed_writes_leave_no_temp_file(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.parametrize(("code", "word"), [(401, "từ chối"), (403, "từ chối"), (404, "Không tìm thấy"), (429, "quá nhiều"), (503, "sự cố")])
+@pytest.mark.parametrize(("code", "word"), [(401, "từ chối"), (407, "từ chối"), (403, "từ chối"), (404, "Không tìm thấy"), (429, "quá nhiều"), (503, "sự cố"), (413, "không chấp nhận")])
 def test_http_errors_are_not_reported_as_a_lost_connection(code, word):
     msg = errors.thong_bao(urllib.error.HTTPError("https://x.example", code, "x", {}, None))
     assert word in msg and str(code) in msg and "Kiểm tra mạng" not in msg
