@@ -17,10 +17,11 @@ class Cue:
     meta: dict = field(default_factory=dict)
 
 
-_TS_SRC = r"-?(?:\d+:)?\d{1,2}:\d{1,2}(?:[.,]\d+)?"
-_TS = re.compile(r"(-)?(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d+))?")
-_TIMING = re.compile(rf"(?<!\S)({_TS_SRC})\s*-->\s*({_TS_SRC})(?!\S)")
-_VTT_TAG = re.compile(r"</?(?:v|c|lang|ruby|rt)(?:[.\s][^<>]*)?>|<\d[\d:.]*>")
+_TS = re.compile(r"(-)?(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,:](\d+))?")
+# in a timing line a time needs hours or a fraction, so that dialogue such as "10:30 --> 11:45" stays text
+_TS_SRC = r"-?(?:\d+:\d{1,2}:\d{1,2}(?:[.,]\d+|:\d{3})?|\d{1,2}:\d{1,2}[.,]\d+)"
+_TIMING = re.compile(rf"\s*(?:\d+\s+)?({_TS_SRC})\s*-->\s*({_TS_SRC})(?!\S)")
+_VTT_TAG = re.compile(r"</?(?:v|c|lang|ruby|rt)(?:[.\s][^<>]*)?>|<\d+:[\d:.]+>")
 
 
 def fmt_time(sec: float) -> str:
@@ -44,12 +45,12 @@ def parse_time(text: str) -> float:
 
 def tach_dong(raw: str) -> list[str]:
     """Split into lines, accepting LF, CRLF, CR and the doubled CRCRLF that some tools write."""
-    return re.sub(r"\r+\n|\r", "\n", raw).split("\n")
+    return re.sub(r"(?<!\r)\r+\n|\r", "\n", raw).split("\n")
 
 
 def la_dong_moc(line: str) -> re.Match | None:
     """The match for a 'start --> end' timing line, otherwise None."""
-    return _TIMING.search(line) if "-->" in line else None
+    return _TIMING.match(line) if "-->" in line else None
 
 
 def bo_dong_trong(text: str | None) -> str:
@@ -57,28 +58,33 @@ def bo_dong_trong(text: str | None) -> str:
     return "\n".join(x for x in tach_dong((text or "").strip()) if x.strip())
 
 
-def bo_the_vtt(text: str) -> str:
-    """Drop the tags only WebVTT has (voice, class, language, ruby, inline timestamps); <i>, <b>, <u> stay."""
-    return _VTT_TAG.sub("", text)
+def bo_the_vtt(c: Cue) -> str:
+    """Cue text without the tags only WebVTT has (voice, class, language, ruby, inline timestamps); <i>, <b>, <u> stay.
+    Cues that were not read from a .vtt file are returned as they are: there '<c>' is something the user typed."""
+    return _VTT_TAG.sub("", c.text or "") if c.meta.get("nguon") == "vtt" else c.text or ""
 
 
 def parse_srt(raw: str) -> list[Cue]:
     cues: list[Cue] = []
-    text: list[str] | None = None  # lines of the open cue; None after a blank line
+    text: list[str] | None = None  # lines of the open cue; None after the blank line that ends it
+    truoc = ""  # previous non-blank line
+    co_so = False  # the first cue has a sequence number, so the others should have one too
     blocks: list[list[str]] = []
     for line in tach_dong(raw.lstrip("\ufeff")):
         m = la_dong_moc(line)
         if m:
-            if text and text[-1].isdecimal():  # no blank line between cues: this is the number of the new cue
+            co_so = co_so or (not cues and truoc.isdecimal())
+            if co_so and text and text[-1].isdecimal():  # no blank line between cues: this is the number of the new cue
                 text.pop()
             start, end = max(0.0, parse_time(m.group(1))), parse_time(m.group(2))
             cues.append(Cue(len(cues) + 1, start, max(start, end)))
             text = []
             blocks.append(text)
         elif not line.strip():
-            text = None
+            text = None if text else text  # a blank line right after the timing line does not end the cue
         elif text is not None:
             text.append(line.strip())
+        truoc = line.strip() or truoc
     for c, lines in zip(cues, blocks, strict=True):
         c.text = "\n".join(lines)
     return cues
@@ -87,5 +93,5 @@ def parse_srt(raw: str) -> list[Cue]:
 def to_srt(cues: list[Cue]) -> str:
     out = []
     for i, c in enumerate(cues, 1):
-        out.append(f"{i}\n{fmt_time(c.start)} --> {fmt_time(c.end)}\n{bo_dong_trong(bo_the_vtt(c.text or ''))}\n")
+        out.append(f"{i}\n{fmt_time(c.start)} --> {fmt_time(c.end)}\n{bo_dong_trong(bo_the_vtt(c))}\n")
     return "\n".join(out)

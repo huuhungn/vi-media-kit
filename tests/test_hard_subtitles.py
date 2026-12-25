@@ -52,6 +52,7 @@ def test_long_line_without_spaces_is_not_quadratic():
     t = time.perf_counter()
     assert parse_srt("a" * 20_000 + "-->") == []
     assert parse_srt("1" * 20_000 + "-->") == []
+    assert parse_srt("\r" * 200_000) == []
     assert time.perf_counter() - t < 2
 
 
@@ -76,10 +77,55 @@ def test_vtt_escapes_text_but_keeps_tags(tmp_path):
     assert SUB.doc(p)[0].text == text
 
 
-def test_vtt_only_tags_do_not_reach_srt_and_txt():
-    cues = [Cue(1, 1, 2, "<v An>Xin <00:00:01.500><c.vang>chào</c></v> <i>bạn</i>")]
+def test_vtt_only_tags_do_not_reach_srt_and_txt(tmp_path):
+    p = tmp_path / "a.vtt"
+    p.write_text("WEBVTT\n\n00:01.000 --> 00:02.000\n<v An>Xin <00:00:01.500><c.vang>chào</c></v> <i>bạn</i>\n", encoding="utf-8")
+    cues = SUB.doc(str(p))
     assert to_srt(cues).splitlines()[2] == "Xin chào <i>bạn</i>"
     assert SUB.to_txt(cues) == "Xin chào <i>bạn</i>\n"
+    assert "<v An>Xin <00:00:01.500><c.vang>chào</c></v>" in SUB.to_vtt(cues)
+
+
+def test_text_that_only_looks_like_a_tag_is_kept(tmp_path):
+    text = "Chọn <1> hoặc <2>, in <c>"
+    assert to_srt([Cue(1, 1, 2, text)]).splitlines()[2] == text
+    assert SUB.to_txt([Cue(1, 1, 2, text)]) == text + "\n"
+    assert SUB.to_vtt([Cue(1, 1, 2, '<font color="red">Thẻ</font> <div> <1>')]).splitlines()[3] == "Thẻ &lt;div> &lt;1>"
+    p = SUB.ghi([Cue(1, 1, 2, "Thẻ <div>")], str(tmp_path / "a.vtt"))
+    assert SUB.doc(p)[0].text == "Thẻ <div>"
+
+
+def test_times_with_an_arrow_in_dialogue_are_text():
+    text = "Tàu chạy 10:30 --> 11:45 nhé\n10:30 --> 11:45\nHết"
+    assert _rows(f"1\n{T1}\n{text}") == [(1.0, 2.0, text)]
+
+
+def test_number_in_a_file_without_sequence_numbers_is_text():
+    assert _rows(f"{T1}\n2026\n{T2}\nB") == [(1.0, 2.0, "2026"), (3.0, 4.0, "B")]
+
+
+def test_blank_line_after_every_line():
+    raw = f"1\n\n{T1}\n\nA\n\n2\n\n{T2}\n\nB\n"
+    assert _rows(raw) == [(1.0, 2.0, "A"), (3.0, 4.0, "B")]
+    assert SUB.srt_thanh_van_ban(raw) == "A\nB"
+
+
+def test_empty_cue_does_not_take_the_next_number():
+    assert _rows(to_srt([Cue(1, 1, 2, ""), Cue(2, 3, 4, "B")])) == [(1.0, 2.0, ""), (3.0, 4.0, "B")]
+
+
+def test_colon_before_the_milliseconds():
+    raw = "1\n00:00:01:000 --> 00:00:02:500\nA"
+    assert _rows(raw) == [(1.0, 2.5, "A")]
+    assert SUB.srt_thanh_van_ban(raw) == "A"
+
+
+def test_text_file_encodings_that_must_not_be_guessed_wrong(tmp_path):
+    p = tmp_path / "a.srt"
+    p.write_bytes(f"1\n{T1}\nA\n\n".encode() * 20 + b"\0" * 4096)
+    assert len(SUB.doc(str(p))) == 20
+    p.write_bytes("T\ufffdi OK".encode())
+    assert SUB.doc_van_ban(str(p)) == "T\ufffdi OK"
 
 
 @pytest.mark.parametrize("enc", ["utf-16-le", "utf-16-be"])
