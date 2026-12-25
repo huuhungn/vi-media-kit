@@ -53,7 +53,8 @@ def test_logs_in_the_bundle_are_redacted(tmp_path):
     "api_keys=['SECRET', 'SECRET']", '{"api_keys": ["SECRET"]}', "auth=('user', 'SECRET')", "tokens={'hf': 'SECRET'}",
     "run --api-key SECRET", "['--api-key', 'SECRET']", "('x-api-key', 'SECRET')", "('Authorization', 'Basic SECRET')",
     "https://SECRET@host/x", "http://user:p@SECRET@proxy", "https://x/?sig=SECRET", "https://x/?a=1&Signature=SECRET", "pwd=SECRET",
-    "sent Bearer SECRET", "sk-SECRET-abc-123456",
+    "sent Bearer SECRET", "http://user:12#SECRET@proxy",
+    "http://user:12?SECRET@proxy", "hf_SECRET1234567_x", "ghp_SECRET1234567.", "sk-SECRET-abc-123456",
     "http://user:a?SECRET@proxy", "http://user:a#SECRET@proxy", "redis://:SECRET@host", "http://user:a?SECRET@SECRET@proxy",
     "Mật khẩu: SECRET", "password: ab,SECRET cd SECRET", "github_pat_SECRET1234567", "sk_live_SECRET1234567",
     "eyJhbGciOiJI.SECRET.SECRET"])
