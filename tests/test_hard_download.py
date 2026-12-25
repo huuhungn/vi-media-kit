@@ -126,17 +126,26 @@ def test_paths_with_spaces_and_accents(server, tmp_path):  # noqa: F811
     assert "Mô hình" in snap and SHA in snap
 
 
-def test_sign_in_page_does_not_touch_the_partial_file(server, tmp_path, monkeypatch):  # noqa: F811
+def test_part_larger_than_the_file_does_not_count_as_downloaded(server, tmp_path, monkeypatch):  # noqa: F811
+    _part(tmp_path, MODEL + b"x")
+    monkeypatch.setattr(modeldl.shutil, "disk_usage", lambda p: types.SimpleNamespace(free=200 * 1048576 + 5000))
+    with pytest.raises(modeldl.TaiModelError, match="Không đủ chỗ"):
+        modeldl.tai("x", REPO, str(tmp_path))
+
+
+@pytest.mark.parametrize(("ctype", "length"), [("text/html", None), ("application/octet-stream", "20")])
+def test_sign_in_page_does_not_touch_the_partial_file(server, tmp_path, monkeypatch, ctype, length):  # noqa: F811
     s = _part(tmp_path, MODEL[:-1000])
     real = _Handler.do_GET
-    page = b"<html>Sign in</html>"
+    page = b"<html>Sign in</html>"  # 20 bytes
 
     def do_get(self):
         if "/resolve/" not in self.path:
             return real(self)
         self.send_response(200)
-        self.send_header("Content-Type", "text/html")
-        self.send_header("Content-Length", str(len(page)))
+        self.send_header("Content-Type", ctype)
+        if length:
+            self.send_header("Content-Length", length)
         self.end_headers()
         self.wfile.write(page)
     monkeypatch.setattr(_Handler, "do_GET", do_get)

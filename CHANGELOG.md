@@ -16,6 +16,12 @@
   a Wi-Fi sign-in page gives `KhongTruyCap` instead of a JSON error and never overwrites a partial download; cancelling also works
   while waiting and on a slow connection.
 - `HF_ENDPOINT` accepts plain `http://` only for `localhost` and `127.0.0.1`, no longer for host names that merely start that way.
+- Dubbing: cues out of order keep their own times, a damaged clip from the TTS is skipped like any other failed cue, and an error is
+  raised instead of writing a silent file when no cue could be read.
+- Video export: replacing the audio with a shorter track no longer cuts the end of the video; many ffmpeg errors no longer hang the
+  export; ffmpeg is stopped when a callback raises; subtitles in UTF-16 or Windows-1258 and odd-sized videos work; the target can no
+  longer overwrite the source video, subtitles or audio, also when the path is spelled differently.
+- `ffmpeg` can be given as a bare name found on PATH.
 
 ## 0.1.1
 

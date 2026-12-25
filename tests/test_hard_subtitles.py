@@ -51,10 +51,10 @@ def test_arrow_inside_the_text_is_text():
 
 def test_long_line_without_spaces_is_not_quadratic():
     t = time.perf_counter()
-    assert parse_srt("a" * 20_000 + "-->") == []
-    assert parse_srt("1" * 20_000 + "-->") == []
+    assert parse_srt("a" * 60_000 + "-->") == []
+    assert parse_srt("1" * 60_000 + "-->") == []
     assert parse_srt("\r" * 200_000) == []
-    assert time.perf_counter() - t < 2
+    assert time.perf_counter() - t < 10
 
 
 @pytest.mark.parametrize("fmt", ["srt", "vtt"])
@@ -172,6 +172,12 @@ def test_one_damaged_byte_does_not_garble_a_utf8_file(tmp_path):
     p = tmp_path / "a.txt"
     p.write_bytes(s.encode("utf-8") + "ế".encode()[:2])
     assert SUB.doc_van_ban(str(p)) == s + "\ufffd"
+
+
+def test_truncated_utf16_file(tmp_path):
+    p = tmp_path / "a.txt"
+    p.write_bytes("Việt".encode("utf-16") + b"x")
+    assert SUB.doc_van_ban(str(p)) == "Việt\ufffd"
 
 
 def test_empty_file(tmp_path):

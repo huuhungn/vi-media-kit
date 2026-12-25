@@ -13,13 +13,24 @@ from .srt import Cue, bo_dong_trong, bo_the_vtt, fmt_time, la_dong_moc, parse_sr
 FORMATS = ("srt", "vtt", "txt")
 
 
-def doc_van_ban(path: str) -> str:
+_CHU_VIET = set("aăâeêioôơuưyđ")
+_DAU_THANH = str.maketrans("", "", "\u0300\u0301\u0303\u0309\u0323")
+
+
+def _la_chu_viet(ch: str) -> bool:
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", ch.lower()).translate(_DAU_THANH)) in _CHU_VIET
+
+
+def doc_van_ban(path: str, chac_chan: bool = False) -> str:
     """Read a text file, trying in turn utf-16 (with or without a BOM), utf-8-sig, cp1258 (Windows Vietnamese), cp1252, latin-1.
-    A UTF-8 file with a few damaged bytes is still read as UTF-8 (U+FFFD marks the damage)."""
+    A UTF-8 file with a few damaged bytes is still read as UTF-8 (U+FFFD marks the damage).
+    Any bytes are valid in the 8-bit encodings, so a Chinese or Russian file gives garbage there. With `chac_chan`, text from them
+    that has letters outside the Vietnamese alphabet raises UnicodeError instead (a file of
+    only a few characters can still be mistaken for Vietnamese)."""
     with open(path, "rb") as f:
         raw = f.read()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return raw.decode("utf-16")
+        return raw.decode("utf-16", "replace")  # a truncated file may end in half a character
     be, le = raw[::2].count(0), raw[1::2].count(0)
     if max(be, le) * 5 > len(raw) and min(be, le) * 10 < max(be, le):  # Latin text in UTF-16: every other byte is zero
         try:
@@ -34,9 +45,14 @@ def doc_van_ban(path: str) -> str:
         return utf8
     for enc in ("cp1258", "cp1252"):
         try:
-            return unicodedata.normalize("NFC", raw.decode(enc))  # cp1258 stores tone marks as separate characters
+            text = unicodedata.normalize("NFC", raw.decode(enc))  # cp1258 stores tone marks as separate characters
         except UnicodeDecodeError:
             continue
+        if chac_chan and not all(_la_chu_viet(ch) for ch in text if ch > "\x7f" and (ch.isalpha() or unicodedata.combining(ch))):
+            break
+        return text
+    if chac_chan:
+        raise UnicodeError(f"không nhận ra mã hoá của {os.path.basename(path)}")
     return raw.decode("latin-1")
 
 
