@@ -25,13 +25,15 @@ def thong_bao(exc: BaseException) -> str:
         return "Ổ đĩa đã đầy. Giải phóng dung lượng rồi thử lại."
     if isinstance(exc, urllib.error.HTTPError):  # the server did answer, so the network is fine
         ma = f"(mã {exc.code})"
-        if exc.code in (401, 403):
+        if exc.code in (401, 403, 407):
             return f"Máy chủ từ chối truy cập {ma}. Kiểm tra khoá API hoặc quyền truy cập."
         if exc.code == 404:
             return f"Không tìm thấy nội dung này trên máy chủ {ma}. Kiểm tra lại tên hoặc địa chỉ."
         if exc.code == 429:
             return f"Đã gửi quá nhiều yêu cầu tới máy chủ {ma}. Chờ vài phút rồi thử lại."
-        return f"Máy chủ gặp sự cố {ma}. Thử lại sau ít phút."
+        if exc.code >= 500:
+            return f"Máy chủ gặp sự cố {ma}. Thử lại sau ít phút."
+        return f"Máy chủ không chấp nhận yêu cầu {ma}. Kiểm tra lại dữ liệu gửi đi; chi tiết nằm trong file log."
     if isinstance(exc, (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, ssl.SSLError)):
         return "Không kết nối được mạng hoặc máy chủ phản hồi quá chậm. Kiểm tra mạng rồi thử lại."
     if isinstance(exc, UnicodeError):
