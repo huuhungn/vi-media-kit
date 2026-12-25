@@ -17,9 +17,9 @@ class Cue:
     meta: dict = field(default_factory=dict)
 
 
-_TS = re.compile(r"(-)?(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,:](\d+))?")
+_TS = re.compile(r"(-)?(?:(\d{1,6}):)?(\d{1,2}):(\d{1,2})(?:[.,:](\d+))?")
 # in a timing line a time needs hours or a fraction, so that dialogue such as "10:30 --> 11:45" stays text
-_TS_SRC = r"-?(?:\d+:\d{1,2}:\d{1,2}(?:[.,]\d+|:\d{3})?|\d{1,2}:\d{1,2}[.,]\d+)"
+_TS_SRC = r"-?(?:\d{1,6}:\d{1,2}:\d{1,2}(?:[.,]\d+|:\d{3})?|\d{1,2}:\d{1,2}[.,]\d+)"
 _TIMING = re.compile(rf"(?<!\S)({_TS_SRC})\s*-->\s*({_TS_SRC})(?!\S)")
 _VTT_TAG = re.compile(r"</?(?:v|c|lang|ruby|rt)(?:[.\s][^<>]*)?>|<\d+:[\d:.]+>")
 

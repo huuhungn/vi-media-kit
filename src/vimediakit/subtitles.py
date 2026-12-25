@@ -6,6 +6,7 @@ import html
 import os
 import re
 import unicodedata
+from dataclasses import replace
 
 from ._tep import ghi_nguyen_tu
 from .srt import Cue, bo_dong_trong, bo_the_vtt, fmt_time, la_dong_moc, parse_srt, tach_dong, to_srt
@@ -139,6 +140,12 @@ def danh_so(cues: list[Cue]) -> list[Cue]:
     for i, c in enumerate(cues, 1):
         c.idx = i
     return cues
+
+
+def doi_moc(cues: list[Cue], giay: float) -> list[Cue]:
+    """New cues with every time moved by `giay` seconds (negative = earlier). Times never go below zero, so a cue moved entirely
+    before the start keeps its text with length zero."""
+    return [replace(c, start=max(0.0, c.start + giay), end=max(0.0, c.end + giay), meta=dict(c.meta)) for c in cues]
 
 
 def gop_cau(cues: list[Cue], i: int) -> list[Cue]:

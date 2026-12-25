@@ -10,7 +10,7 @@ User-facing messages are written in Vietnamese, and most function and variable n
 | Module | Purpose |
 |---|---|
 | `vimediakit.srt` | Read/write `.srt`: tolerates CRLF, missing sequence numbers, and `.` used instead of `,` in timestamps |
-| `vimediakit.subtitles` | Export `srt/vtt/txt`, merge/split sentences, detect the right encoding (UTF-8, UTF-16, cp1258), diacritic-insensitive search |
+| `vimediakit.subtitles` | Read `srt/vtt`, export `srt/vtt/txt`, merge/split sentences, shift times, detect the right encoding (UTF-8, UTF-16, cp1258), diacritic-insensitive search |
 | `vimediakit.dubbing` | Experimental dubbing: each subtitle cue → TTS (a function you pass in) → placed at the exact timestamps, automatically sped up when a cue is too long (requires ffmpeg) |
 | `vimediakit.render_min` | Burn subtitles into a video and/or replace the audio track, with progress reporting and cancellation (requires ffmpeg) |
 | `vimediakit.modeldl` | Download faster-whisper models from Hugging Face: resume after interruption, sha256 verification, progress reporting, cancellable |
@@ -39,6 +39,15 @@ from vimediakit import subtitles
 cues = subtitles.doc("phu_de.srt")      # read the subtitle file ("phu_de" = "subtitles")
 subtitles.ghi(cues, "phu_de.vtt")       # write it back out as WebVTT
 ```
+
+The same from the command line, with the text encoding detected and an optional time shift in seconds:
+
+```bash
+python -m vimediakit phu_de.srt phu_de.vtt --shift -1.5
+```
+
+Only times and text are carried over: WebVTT styles, positions, notes and cue names are dropped, and so is text that follows a blank
+line inside a cue. The source file is never overwritten.
 
 ## License and third-party components
 

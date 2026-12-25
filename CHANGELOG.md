@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New command `python -m vimediakit in.srt out.vtt [--shift SECONDS]` (also installed as `vimediakit`) and `subtitles.doi_moc` to
+  shift the times of all cues.
 - Reading subtitles no longer loses cues when the blank line between them is missing, the lines end in CRCRLF, the file starts with
   a BOM, a time is negative, has no hours (`MM:SS.mmm`, usual in WebVTT) or has more than three decimals. A cue whose text is only a
   number is kept.
