@@ -52,7 +52,7 @@ def test_logs_in_the_bundle_are_redacted(tmp_path):
     "api_keys=['SECRET', 'SECRET']", '{"api_keys": ["SECRET"]}', "auth=('user', 'SECRET')", "tokens={'hf': 'SECRET'}",
     "run --api-key SECRET", "['--api-key', 'SECRET']", "('x-api-key', 'SECRET')", "('Authorization', 'Basic SECRET')",
     "https://SECRET@host/x", "http://user:p@SECRET@proxy", "https://x/?sig=SECRET", "https://x/?a=1&Signature=SECRET", "pwd=SECRET",
-    "http://user:a?SECRET@proxy", "http://user:a#SECRET@proxy",
+    "http://user:a?SECRET@proxy", "http://user:a#SECRET@proxy", "redis://:SECRET@host", "http://user:a?SECRET@SECRET@proxy",
     "Mật khẩu: SECRET", "password: ab,SECRET cd SECRET", "github_pat_SECRET1234567", "sk_live_SECRET1234567",
     "eyJhbGciOiJI.SECRET.SECRET"])
 def test_credential_spellings(line):
