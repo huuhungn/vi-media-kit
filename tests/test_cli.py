@@ -40,10 +40,11 @@ def test_errors_are_short_and_write_nothing(tmp_path, capsys):
     assert main([str(empty), str(out)]) == 1
     err = capsys.readouterr().err
     assert "Không tìm thấy file" in err and "Không đọc được câu" in err and "Traceback" not in err
-    for bad in ([str(empty), str(tmp_path / "o.ass")], [str(empty), str(out), "--shift", "nan"]):
+    for bad in ([str(empty), str(tmp_path / "o.ass")], [str(empty), str(out), "--shift", "nan"],
+                [str(empty), str(out), "--shift", "1e306"], [str(empty), str(empty)]):
         with pytest.raises(SystemExit):
             main(bad)
-    assert not out.exists()
+    assert not out.exists() and empty.read_bytes() == b""
 
 
 def test_runs_as_a_module_on_a_legacy_console(tmp_path):

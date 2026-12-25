@@ -43,6 +43,7 @@ def test_unusual_timestamps():
     assert _rows("100:00:00,000 --> 100:00:01,000\nA") == [(360000.0, 360001.0, "A")]
     assert _rows("00:00:05,000 --> 00:00:04,000\nA") == [(5.0, 5.0, "A")]
     assert parse_time("01:02.5") == 62.5
+    assert _rows("9" * 5000 + ":00:00,000 --> 00:00:01,000\nA") == []
 
 
 def test_arrow_inside_the_text_is_text():

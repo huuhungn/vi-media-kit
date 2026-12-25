@@ -46,6 +46,9 @@ The same from the command line, with the text encoding detected and an optional 
 python -m vimediakit phu_de.srt phu_de.vtt --shift -1.5
 ```
 
+Only times and text are carried over: WebVTT styles, positions, notes and cue names are dropped, and so is text that follows a blank
+line inside a cue. The source file is never overwritten.
+
 ## License and third-party components
 
 The code in this repository is licensed under the [MIT License](LICENSE) (copyright held by the author, `anhtahaylove`) and is provided as is, without warranty.

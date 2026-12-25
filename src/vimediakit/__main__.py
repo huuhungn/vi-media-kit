@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import math
 import os
 import sys
 
@@ -20,11 +19,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("ra", help="file đích (.srt, .vtt hoặc .txt)")
     ap.add_argument("--shift", type=float, default=0.0, metavar="GIAY", help="dời mọi mốc thời gian, ví dụ 1.5 hoặc -0.8")
     a = ap.parse_args(argv)
-    if not math.isfinite(a.shift):
-        ap.error("--shift phải là một số giây")
+    if not abs(a.shift) <= 360_000:  # also false for nan
+        ap.error("--shift phải là số giây, tối đa 360000 (100 giờ)")
     if os.path.splitext(a.ra)[1].lower().lstrip(".") not in subtitles.FORMATS:
         ap.error("file đích phải có đuôi .srt, .vtt hoặc .txt")
     try:
+        if os.path.exists(a.ra) and os.path.samefile(a.vao, a.ra):  # not everything survives a conversion: keep the original
+            ap.error("file đích phải khác file nguồn")
         cues = subtitles.doc(a.vao)
         if not cues:
             print(f"Không đọc được câu phụ đề nào trong {a.vao}. Kiểm tra lại file nguồn.", file=sys.stderr)
