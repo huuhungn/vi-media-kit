@@ -1,5 +1,5 @@
 # diagnostics.py - bundle diagnostics into one zip file to send to support (contains no API keys, user text or audio)
-"""`xuat(data_dir, out_zip)`: app logs, machine/version info, list of models/caches (name + size), and settings with
+"""`xuat(data_dir, out_zip)`: app logs (credentials redacted), machine/version info, list of models/caches (name + size), and settings with
 sensitive values redacted."""
 from __future__ import annotations
 
@@ -11,15 +11,35 @@ import sys
 import time
 import zipfile
 
+from ._tep import ghi_nguyen_tu
+
 _SECRET = re.compile(r"key|token|secret|cookie|password|passwd|auth|credential", re.I)
+_SECRET_TEXT = [(re.compile(p, re.I), r) for p, r in (
+    (r"(cookie[\w-]{0,40}[\"']?\s{0,5}[:=]).*", r"\1 ***"),
+    # name=value and "name": "value"; not KeyError, tokenizer, keyboard, author
+    (r"((?:key|token|secret|password|passwd|authorization|auth(?!or)|credential)(?!error|izer|board)[\w-]{0,40}[\"']?\s{0,5}[:=]\s{0,5})"
+     r"(?:(?:bearer|basic)\s+)?(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;&]+)", r"\1***"),
+    (r"\b(bearer\s+)[^\s\"',;&]+", r"\1***"),
+    (r"(://[^/\s:@]{0,200}:)[^/\s@]{1,200}@", r"\1***@"),
+    (r"\b(?:sk-|hf_|gh[pousr]_|AIza)[\w-]{10,}", "***"),
+)]
+
+
+def che_van_ban(text: str) -> str:
+    """Replace credentials in free text (log lines, URLs) with '***'."""
+    for pat, thay in _SECRET_TEXT:
+        text = pat.sub(thay, text)
+    return text
 
 
 def che_bi_mat(obj):
-    """Recursively replace every value whose key name looks sensitive with '***'."""
+    """Recursively replace every value whose key name looks sensitive, and credentials inside other strings, with '***'."""
     if isinstance(obj, dict):
         return {k: ("***" if _SECRET.search(str(k)) and v not in (None, "", False) else che_bi_mat(v)) for k, v in obj.items()}
-    if isinstance(obj, list):
+    if isinstance(obj, (list, tuple)):
         return [che_bi_mat(v) for v in obj]
+    if isinstance(obj, str):
+        return che_van_ban(obj)
     return obj
 
 
@@ -73,28 +93,27 @@ def thong_tin_may(app_version: str = "") -> dict:
 def xuat(data_dir: str, out_zip: str, settings: dict | None = None, app_version: str = "") -> str:
     """Create out_zip and return its path. Never raises because of a single bad entry."""
     os.makedirs(os.path.dirname(os.path.abspath(out_zip)), exist_ok=True)
-    tmp = out_zip + ".tmp"
-    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
+    with ghi_nguyen_tu(out_zip) as tmp, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("may.json", json.dumps(thong_tin_may(app_version), ensure_ascii=False, indent=2))
         if settings is None:
             try:
-                with open(os.path.join(data_dir, "settings.json"), encoding="utf-8") as f:
+                with open(os.path.join(data_dir, "settings.json"), encoding="utf-8-sig") as f:
                     settings = json.load(f)
             except (OSError, ValueError):
                 settings = {}
-        z.writestr("thiet_lap.json", json.dumps(che_bi_mat(settings), ensure_ascii=False, indent=2))
+        z.writestr("thiet_lap.json", json.dumps(che_bi_mat(settings), ensure_ascii=False, indent=2, default=str))
         logs = os.path.join(data_dir, "logs")
         if os.path.isdir(logs):
             for f in sorted(os.listdir(logs)):
                 p = os.path.join(logs, f)
                 if os.path.isfile(p) and os.path.getsize(p) < 5_000_000:
                     try:
-                        z.write(p, f"logs/{f}")
+                        with open(p, encoding="utf-8", errors="surrogateescape", newline="") as fh:
+                            z.writestr(f"logs/{f}", che_van_ban(fh.read()).encode("utf-8", "surrogateescape"))
                     except OSError:
                         pass
         for sub in ("whisper_models", "piper_models", "cuda", "tts_cache", "tts_out"):
             d = os.path.join(data_dir, sub)
             if os.path.isdir(d):
                 z.writestr(f"danh_sach/{sub}.txt", "\n".join(_tree(d)))
-    os.replace(tmp, out_zip)
     return out_zip
