@@ -1,6 +1,7 @@
 """The support bundle must not leak credentials, and error messages must point at the real cause."""
 import json
 import pathlib
+import sys
 import time
 import urllib.error
 import zipfile
@@ -62,7 +63,8 @@ def test_credential_spellings(line):
 
 def test_useful_log_text_is_kept():
     text = ("max_tokens=4096 keyint=250\nkeyframes: 12\nhotkey: Ctrl+S\nMissing API key:\n2026-01-01 ERROR x\nthe author: An\n"
-            "https://example.com/a@b?design=1\n")
+            "https://example.com/a@b?design=1\n"
+            '{"url":"http://localhost:8080","status":500,"user":"a@b.com"}\n')
     assert diagnostics.che_van_ban(text) == text
 
 
@@ -82,6 +84,15 @@ def test_utf16_log_is_redacted(tmp_path):
     logs.mkdir(parents=True)
     (logs / "ps.log").write_bytes("token=SECRET đã chạy".encode("utf-16"))
     assert _bundle(tmp_path)["logs/ps.log"] == "token=*** đã chạy"
+
+
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS refuses such file names")
+def test_file_names_that_are_not_unicode_do_not_stop_the_bundle(tmp_path):
+    for d in ("logs", "tts_out"):
+        (tmp_path / "data" / d).mkdir(parents=True)
+        (tmp_path / "data" / d / "x\udc80.txt").write_bytes(b"token=SECRET")
+    files = _bundle(tmp_path)
+    assert files["logs/x?.txt"] == "token=***" and files["danh_sach/tts_out.txt"] == "x?.txt\t12"
 
 
 def test_settings_that_json_cannot_hold_do_not_stop_the_bundle(tmp_path):

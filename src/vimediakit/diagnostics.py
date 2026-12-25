@@ -34,7 +34,7 @@ _SECRET_TEXT = [(re.compile(p, re.I | re.M), r) for p, r in (
     (rf"""(["'][\w-]{{0,40}}{_NAME}["'][ \t]{{0,5}},[ \t]{{0,5}}){_VALUE}""", r"\1***"),
     (rf"((?<![\w-])--[\w-]{{0,40}}{_NAME}[ \t]{{1,5}}){_VALUE}", r"\1***"),
     (rf"\b(bearer[ \t]+){_VALUE}", r"\1***"),
-    (r"(://)(?:[^/\s:@?#]{0,200}:[^/\s]{1,300}|[^/\s?#]{1,300})@", r"\1***@"),
+    (r"""(://)(?:[^/\s"':@?#]{0,200}:[^/\s"']{1,300}|[^/\s"'?#]{1,300})@""", r"\1***@"),
     (r"\b(?:sk-|sk_(?=live_|test_|[0-9a-f]{20})|hf_|gh[pousr]_|github_pat_|AIza|AKIA|xox[a-z]-)[\w-]{10,}", "***"),
     (r"\beyJ[\w-]{8,}\.[\w-]+\.[\w-]*", "***"),  # JSON web token
 )]
@@ -130,11 +130,12 @@ def xuat(data_dir: str, out_zip: str, settings: dict | None = None, app_version:
                         utf16 = raw.startswith((b"\xff\xfe", b"\xfe\xff"))  # PowerShell redirection writes UTF-16
                         # zero bytes elsewhere are UTF-16 text appended to another file: without them its names and secrets match again
                         text = raw.decode("utf-16", "replace") if utf16 else raw.replace(b"\0", b"").decode("utf-8", "surrogateescape")
-                        z.writestr(f"logs/{f}", che_van_ban(text).encode("utf-8", "surrogateescape"))
+                        ten = f.encode("utf-8", "replace").decode()  # a name that is not valid Unicode
+                        z.writestr(f"logs/{ten}", che_van_ban(text).encode("utf-8", "surrogateescape"))
                     except OSError:
                         pass
         for sub in ("whisper_models", "piper_models", "cuda", "tts_cache", "tts_out"):
             d = os.path.join(data_dir, sub)
             if os.path.isdir(d):
-                z.writestr(f"danh_sach/{sub}.txt", "\n".join(_tree(d)))
+                z.writestr(f"danh_sach/{sub}.txt", "\n".join(_tree(d)).encode("utf-8", "replace"))
     return out_zip
