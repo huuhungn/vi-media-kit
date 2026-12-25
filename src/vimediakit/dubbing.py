@@ -58,6 +58,15 @@ def _load_clip(ffmpeg: str, src: str, work: str, tag: str, speed: float = 1.0) -
     return data if data.ndim == 1 else data.mean(axis=1)
 
 
+def _clip_hong(ffmpeg: str, src: str) -> bool:
+    """Whether the clip itself cannot be decoded. False when only writing the result failed (full disk...)."""
+    try:
+        _ff(ffmpeg, ["-i", src, "-f", "null", "-"])
+    except Exception:
+        return True
+    return False
+
+
 def lap_thoi_gian(cues: list[Cue], clip_lens: list[float]) -> list[tuple[float, float]]:
     """From the clip lengths (speed-up already applied) → [(actual start, actual end)]; two clips are never allowed to overlap."""
     out = []
@@ -103,7 +112,9 @@ def dub_cues(cues: list[Cue], synth: Callable[[str], str], ffmpeg: str, out_path
                 try:
                     y = _load_clip(ffmpeg, src, work, f"c{i}")
                     loi = None if len(y) else DubError("TTS trả về âm thanh rỗng")
-                except Exception as e:  # the TTS returned an empty or damaged file
+                except Exception as e:  # skip an empty or damaged file from the TTS; anything else would hit the other cues too
+                    if not _clip_hong(ffmpeg, src):
+                        raise
                     loi = e
             if loi:
                 log(f"   ⚠ bỏ qua câu {i + 1}: {loi}")

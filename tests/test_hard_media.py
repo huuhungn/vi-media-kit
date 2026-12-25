@@ -67,6 +67,37 @@ def test_dub_empty_audio_counts_as_a_failed_cue(tmp_path):
 
 
 @needs_ff
+def test_dub_full_disk_is_not_taken_for_a_bad_clip(tmp_path, monkeypatch):
+    real = dubbing._ff
+
+    def ff(ffmpeg, args, *a, **k):
+        if args[-1].endswith("c1.wav"):
+            raise dubbing.DubError("ffmpeg lỗi: No space left on device")
+        return real(ffmpeg, args, *a, **k)
+    monkeypatch.setattr(dubbing, "_ff", ff)
+    with pytest.raises(dubbing.DubError, match="No space left"):
+        dubbing.dub_cues([Cue(1, 0, 1, "a"), Cue(2, 1, 2, "b")], lambda t: _tone(str(tmp_path / "a.wav"), 0.3), FF,
+                         str(tmp_path / "o.wav"))
+    assert not (tmp_path / "o.wav").exists()
+
+
+@needs_ff
+def test_render_ffmpeg_by_name_from_path(tmp_path):
+    src = _video(tmp_path / "v.mp4", seconds=1)
+    out = tmp_path / "o.mp4"
+    render_min.render("ffmpeg", src, str(out), audio=_tone(str(tmp_path / "a.wav"), 0.5))
+    assert out.stat().st_size > 1000
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="cmd.exe wrappers exist only on Windows")
+def test_bare_ffmpeg_name_skips_cmd_wrappers(tmp_path, monkeypatch):
+    (tmp_path / "ffmpeg.cmd").write_text("@echo off")
+    (tmp_path / "ffmpeg.bat").write_text("@echo off")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    assert procutil.tim_ffmpeg("ffmpeg") is None
+
+
+@needs_ff
 def test_dub_fails_when_no_cue_could_be_read(tmp_path):
     def synth(text):
         raise RuntimeError("TTS hỏng")
@@ -159,11 +190,20 @@ def test_render_stops_ffmpeg_when_a_callback_raises(tmp_path, fake_ffmpeg):
 
 def test_render_gives_ffmpeg_utf8_subtitles(tmp_path, fake_ffmpeg):
     ff, _ = fake_ffmpeg("import shutil, sys; shutil.copyfile('sub.srt', sys.argv[1])")
-    text = "1\n00:00:00,000 --> 00:00:01,000\nXin chào các bác, đây là tôi\n"
+    text = "1\n00:00:00,000 --> 00:00:01,000\nXin chào các bác, đây là tôi\n“ĐƯA ĐÓN Ơ\u0309 HUÊ\u0301”…\n"
     v, s = _inputs(tmp_path, text.encode("cp1258"))
     out = tmp_path / "o.mp4"
     render_min.render(ff, v, str(out), srt=s)
     assert out.read_bytes().decode("utf-8").splitlines()[2] == "Xin chào các bác, đây là tôi"
+
+
+@pytest.mark.parametrize(("enc", "text"), [("gbk", "你好，今天天气很好"), ("cp1251", "Привет, как дела"), ("cp1252", "Où ça, Noël ?")])
+def test_render_refuses_subtitles_in_an_unknown_encoding(tmp_path, fake_ffmpeg, enc, text):
+    ff, started = fake_ffmpeg("import sys; open(sys.argv[1], 'w').write('new')")
+    v, s = _inputs(tmp_path, f"1\n00:00:00,000 --> 00:00:01,000\n{text}\n".encode(enc))
+    with pytest.raises(render_min.RenderError, match="mã hoá"):
+        render_min.render(ff, v, str(tmp_path / "o.mp4"), srt=s)
+    assert not started and not (tmp_path / "o.mp4").exists()
 
 
 def test_render_normalizes_line_ends_of_the_subtitles(tmp_path, fake_ffmpeg):
