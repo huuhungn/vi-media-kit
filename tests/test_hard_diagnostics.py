@@ -45,6 +45,15 @@ def test_logs_in_the_bundle_are_redacted(tmp_path):
         assert kept in log
 
 
+@pytest.mark.parametrize("line", [
+    "X-Auth-Token: Bearer SECRET", "auth=Basic SECRET", "token = Bearer 'SECRET x'", r"{\'token\': \'SECRET\'}",
+    r'"{\"token\": \"a\\\"SECRET\"}"', r'{\"token\": \"' + "SECRET" * 200 + r'\"}', r'{\"token\": \"SECRET cut off',
+    r'{\\\"token\\\": \\\"SECRET\\\"}'])
+def test_credential_spellings(line):
+    out = diagnostics.che_van_ban(f"{line}\nnext line")
+    assert "SECRET" not in out and out.endswith("\nnext line")
+
+
 def test_settings_strings_are_redacted_and_odd_values_do_not_stop_the_bundle(tmp_path):
     s = {"url": "https://x.example/?api_key=SECRET", "nested": ({"token": "SECRET"},), "folder": pathlib.Path("phim"), "size": 3,
          "err": RuntimeError("token=SECRET")}

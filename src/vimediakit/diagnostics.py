@@ -14,13 +14,13 @@ import zipfile
 from ._tep import ghi_nguyen_tu
 
 _SECRET = re.compile(r"key|token|secret|cookie|password|passwd|auth|credential", re.I)
-# a quoted value (also from repr(bytes), escaped JSON, or cut off at the end of the line) or a bare word
-_VALUE = r"""(?:b?(?:\\"[^\n]{0,500}?\\"|"(?:\\.|[^"\\\n])*(?:"|$)|'(?:\\.|[^'\\\n])*(?:'|$))|[^\s"',;&]+)"""
+# an optional scheme, then a quoted value (also from repr(bytes), escaped JSON, or cut off at the end of the line) or a bare word
+_VALUE = r"""(?:(?:bearer|basic|digest|token)\s+)?(?:b?(?P<q>\\*["'])(?:(?!(?<!\\)(?P=q))[^\n])*(?:(?P=q)|$)|[^\s"',;&]+)"""
 _SECRET_TEXT = [(re.compile(p, re.I | re.M), r) for p, r in (
     # headers: everything up to the end of the line
-    (r"""((?:cookie|authorization)[\w-]{0,40}\\?["']?\s{0,5}[:=]).*""", r"\1 ***"),
+    (r"""((?:cookie|authorization)[\w-]{0,40}\\{0,9}["']?\s{0,5}[:=]).*""", r"\1 ***"),
     # name=value and "name": "value"; not KeyError, tokenizer, keyboard, author
-    (r"""((?:key|token|secret|password|passwd|auth(?!or)|credential)(?!error|izer|board)[\w-]{0,40}\\?["']?\s{0,5}[:=]\s{0,5})"""
+    (r"""((?:key|token|secret|password|passwd|auth(?!or)|credential)(?!error|izer|board)[\w-]{0,40}\\{0,9}["']?\s{0,5}[:=]\s{0,5})"""
      + _VALUE, r"\1***"),
     (r"\b(bearer\s+)" + _VALUE, r"\1***"),
     (r"(://[^/\s:@]{0,200}:)[^/\s@]{1,200}@", r"\1***@"),
