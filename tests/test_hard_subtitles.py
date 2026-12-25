@@ -28,6 +28,7 @@ def test_number_as_cue_text_is_kept():
 
 def test_bom_directly_before_the_timing_line():
     assert _rows(f"\ufeff{T1}\nA") == [(1.0, 2.0, "A")]
+    assert SUB.srt_thanh_van_ban(f"\ufeff{T1}\nA") == "A"
 
 
 def test_doubled_carriage_returns():
@@ -112,6 +113,29 @@ def test_blank_line_after_every_line():
 
 def test_empty_cue_does_not_take_the_next_number():
     assert _rows(to_srt([Cue(1, 1, 2, ""), Cue(2, 3, 4, "B")])) == [(1.0, 2.0, ""), (3.0, 4.0, "B")]
+
+
+def test_empty_cues_do_not_take_the_header_of_the_next_block(tmp_path):
+    assert _rows(f"1\n{T1}\n\n2\n\n{T2}\nB") == [(1.0, 2.0, ""), (3.0, 4.0, "B")]
+    assert _rows(f"1\n{T1}\n2026\n\n{T2}\nB") == [(1.0, 2.0, "2026"), (3.0, 4.0, "B")]
+    for header in ("id-2", "NOTE internal comment\n"):
+        assert _rows(f"WEBVTT\n\n{T1}\n\n{header}\n{T2}\nB") == [(1.0, 2.0, ""), (3.0, 4.0, "B")]
+
+
+def test_labels_before_the_times():
+    for a, b in (("#1", "#2"), ("Cue 1:", "Cue 2:"), ("1", "2")):
+        raw = f"{a} {T1}\nA\n\n{b} {T2}\nB"
+        assert _rows(raw) == [(1.0, 2.0, "A"), (3.0, 4.0, "B")]
+        assert SUB.srt_thanh_van_ban(raw) == "A\nB"
+    assert len(_rows(f"1\n{T1}\nTừ {T2}")) == 1
+
+
+def test_srt_markup_in_vtt():
+    def vtt(text):
+        return SUB.to_vtt([Cue(1, 1, 2, text)]).split("\n", 3)[3]
+    assert vtt('<font color="red">\nXin chào\n</font>') == "Xin chào\n"
+    assert vtt("<I>Hi</I><br>B") == "<i>Hi</i>\nB\n"
+    assert vtt("cài <fontconfig> đi") == "cài &lt;fontconfig> đi\n"
 
 
 def test_colon_before_the_milliseconds():
