@@ -66,8 +66,11 @@ def _vtt_time(sec: float) -> str:
 
 
 def _vtt_text(text: str) -> str:
-    text = re.sub(r"</?font[^<>]*>", "", bo_dong_trong(text), flags=re.I)  # an SRT tag WebVTT does not have
-    text = text.replace("&", "&amp;").replace("-->", "--&gt;")
+    # SRT markup WebVTT does not have: <font>, <br>, upper-case tags
+    text = re.sub(r"</?font(?:\s[^<>]*)?>", "", text or "", flags=re.I)
+    text = re.sub(r"<br\s*/?>", "\n", text, flags=re.I)
+    text = re.sub(r"</?[BIU]>", lambda m: m[0].lower(), text)
+    text = bo_dong_trong(text).replace("&", "&amp;").replace("-->", "--&gt;")
     return re.sub(r"<(?!/?(?:b|i|u|v|c|lang|ruby|rt)(?:[.\s][^<>]*)?>|\d+:[\d:.]+>)", "&lt;", text)
 
 
