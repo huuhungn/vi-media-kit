@@ -20,14 +20,17 @@ def doc_van_ban(path: str) -> str:
         raw = f.read()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         return raw.decode("utf-16")
-    if raw.count(0) * 5 > len(raw):  # every other byte of Latin text in UTF-16 is zero; text files have none otherwise
+    be, le = raw[::2].count(0), raw[1::2].count(0)
+    if max(be, le) * 5 > len(raw) and min(be, le) * 10 < max(be, le):  # Latin text in UTF-16: every other byte is zero
         try:
-            return raw.decode("utf-16-le" if raw[1::2].count(0) > raw[::2].count(0) else "utf-16-be")
+            return raw.decode("utf-16-le" if le > be else "utf-16-be")
         except UnicodeDecodeError:
             pass
-    utf8 = raw.decode("utf-8-sig", "replace")
-    hong = utf8.count("\ufffd")
-    if not hong or sum(ch > "\x7f" for ch in utf8) > 2 * hong:  # legacy 8-bit text almost never forms valid multi-byte sequences
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        utf8 = raw.decode("utf-8-sig", "replace")
+    if sum(ch > "\x7f" for ch in utf8) > 2 * utf8.count("\ufffd"):  # legacy 8-bit text almost never forms valid multi-byte sequences
         return utf8
     for enc in ("cp1258", "cp1252"):
         try:
@@ -37,18 +40,25 @@ def doc_van_ban(path: str) -> str:
     return raw.decode("latin-1")
 
 
+def _la_moc(line: str) -> bool:
+    """A timing line, including one whose times are too damaged to parse."""
+    return bool(la_dong_moc(line) or re.match(r"[\d\s:.,]*-->[\d\s:.,]*$", line))
+
+
 def srt_thanh_van_ban(raw: str, is_srt: bool = True) -> str:
     """Extract the text from .srt content (dropping sequence numbers + timestamps); anything that is not srt is returned unchanged."""
     if not (is_srt or "-->" in raw):
         return raw
-    out = []
-    for block in re.split(r"\n\s*\n", "\n".join(tach_dong(raw.lstrip("\ufeff"))).strip()):
-        lines = [x for x in block.split("\n") if x.strip()]
-        lines = [x for x, sau in zip(lines, [*lines[1:], ""], strict=True)
-                 if not la_dong_moc(x) and not (x.strip().isdecimal() and la_dong_moc(sau))]
-        if lines:
-            out.append(" ".join(lines))
-    return "\n".join(out)
+    out: list[list[str]] = [[]]
+    sau = ""  # next non-blank line
+    for x in reversed(tach_dong(raw.lstrip("\ufeff"))):
+        if not x.strip():
+            out.append([])
+            continue
+        if not _la_moc(x) and not (x.strip().isdecimal() and _la_moc(sau)):
+            out[-1].append(x)
+        sau = x
+    return "\n".join(" ".join(reversed(b)) for b in reversed(out) if b)
 
 
 def _vtt_time(sec: float) -> str:
@@ -56,8 +66,9 @@ def _vtt_time(sec: float) -> str:
 
 
 def _vtt_text(text: str) -> str:
-    text = bo_dong_trong(text).replace("&", "&amp;").replace("-->", "--&gt;")
-    return re.sub(r"<(?!/?[A-Za-z][^<>]*>|\d[\d:.]*>)", "&lt;", text)  # tags stay tags
+    text = re.sub(r"</?font[^<>]*>", "", bo_dong_trong(text), flags=re.I)  # an SRT tag WebVTT does not have
+    text = text.replace("&", "&amp;").replace("-->", "--&gt;")
+    return re.sub(r"<(?!/?(?:b|i|u|v|c|lang|ruby|rt)(?:[.\s][^<>]*)?>|\d+:[\d:.]+>)", "&lt;", text)
 
 
 def to_vtt(cues: list[Cue]) -> str:
@@ -70,7 +81,7 @@ def to_vtt(cues: list[Cue]) -> str:
 
 
 def to_txt(cues: list[Cue]) -> str:
-    lines = (bo_the_vtt(c.text or "").strip() for c in cues)
+    lines = (bo_the_vtt(c).strip() for c in cues)
     return "\n".join(x for x in lines if x) + "\n"
 
 
@@ -95,12 +106,13 @@ def ghi(cues: list[Cue], path: str, fmt: str | None = None) -> str:
 
 
 def doc(path: str) -> list[Cue]:
-    """Read .srt/.vtt into cues."""
+    """Read .srt/.vtt into cues. Cues from a .vtt file carry meta["nguon"] = "vtt"."""
     raw = doc_van_ban(path)
     cues = parse_srt(raw)
     if raw.lstrip("\ufeff \t\r\n").upper().startswith("WEBVTT"):
         for c in cues:
             c.text = html.unescape(c.text)
+            c.meta["nguon"] = "vtt"
     return cues
 
 
