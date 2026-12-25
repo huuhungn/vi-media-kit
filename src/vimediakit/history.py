@@ -6,6 +6,8 @@ import json
 import os
 import time
 
+from ._tep import ghi_nguyen_tu
+
 MAX_ITEMS = 300
 _EXCERPT = 200
 
@@ -38,10 +40,8 @@ def add(data_dir: str, file: str, text: str, lang: str = "", so_cau: int = 0, ph
     items.insert(0, entry)
     items = items[:max_items]
     os.makedirs(data_dir, exist_ok=True)
-    tmp = _path(data_dir) + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
+    with ghi_nguyen_tu(_path(data_dir)) as tmp, open(tmp, "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, _path(data_dir))
     return entry
 
 

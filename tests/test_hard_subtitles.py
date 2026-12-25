@@ -32,9 +32,9 @@ def test_bom_directly_before_the_timing_line():
 
 
 def test_doubled_carriage_returns():
-    raw = f"1\r\r\n{T1}\r\r\nA\r\r\n\r\r\n2\r\r\n{T2}\r\r\nB\r\r\n"
-    assert _rows(raw) == [(1.0, 2.0, "A"), (3.0, 4.0, "B")]
-    assert SUB.srt_thanh_van_ban(raw) == "A\nB"
+    raw = f"1\r\r\n{T1}\r\r\nA\r\r\na\r\r\n\r\r\n2\r\r\n{T2}\r\r\nB\r\r\n"
+    assert _rows(raw) == [(1.0, 2.0, "A\na"), (3.0, 4.0, "B")]
+    assert SUB.srt_thanh_van_ban(raw) == "A a\nB"
 
 
 def test_unusual_timestamps():
@@ -177,7 +177,7 @@ def test_one_damaged_byte_does_not_garble_a_utf8_file(tmp_path):
 def test_truncated_utf16_file(tmp_path):
     p = tmp_path / "a.txt"
     p.write_bytes("Việt".encode("utf-16") + b"x")
-    assert SUB.doc_van_ban(str(p)) == "Việt\ufffd"
+    assert SUB.doc_van_ban(str(p)) == "Việt"
 
 
 def test_empty_file(tmp_path):

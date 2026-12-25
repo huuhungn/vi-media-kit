@@ -22,6 +22,10 @@
   export; ffmpeg is stopped when a callback raises; subtitles in UTF-16 or Windows-1258 and odd-sized videos work; the target can no
   longer overwrite the source video, subtitles or audio, also when the path is spelled differently.
 - `ffmpeg` can be given as a bare name found on PATH.
+- The diagnostic bundle now also redacts credentials inside log files and inside strings of the settings; before, only settings whose
+  name looked sensitive were redacted. Values that are not JSON no longer stop the bundle.
+- Error messages: HTTP errors (401, 403, 404, 429, 5xx) are no longer reported as a lost connection, and a path that is too long is no
+  longer reported as a missing file.
 
 ## 0.1.1
 
