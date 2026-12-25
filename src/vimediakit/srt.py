@@ -1,5 +1,6 @@
 # srt.py - read/write SRT subtitles (newly written, standalone)
-"""Cue = one subtitle cue. `parse_srt` tolerates CRLF, missing sequence numbers, and '.' instead of ',' in timestamps."""
+"""Cue = one subtitle cue. `parse_srt` tolerates CRLF, missing sequence numbers, missing blank
+lines between cues, and '.' instead of ',' in timestamps."""
 from __future__ import annotations
 
 import re
@@ -16,8 +17,10 @@ class Cue:
     meta: dict = field(default_factory=dict)
 
 
-_TS = re.compile(r"(\d+):(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?")
-_ARROW = re.compile(r"(\S+)\s*-->\s*(\S+)")
+_TS_SRC = r"-?(?:\d+:)?\d{1,2}:\d{1,2}(?:[.,]\d+)?"
+_TS = re.compile(r"(-)?(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d+))?")
+_TIMING = re.compile(rf"(?<!\S)({_TS_SRC})\s*-->\s*({_TS_SRC})(?!\S)")
+_VTT_TAG = re.compile(r"</?(?:v|c|lang|ruby|rt)(?:[.\s][^<>]*)?>|<\d[\d:.]*>")
 
 
 def fmt_time(sec: float) -> str:
@@ -30,34 +33,59 @@ def fmt_time(sec: float) -> str:
 
 
 def parse_time(text: str) -> float:
+    """'[-][H:]MM:SS[,fraction]' → seconds (digits after the millisecond are dropped)."""
     m = _TS.fullmatch(text.strip())
     if not m:
         raise ValueError(f"Mốc thời gian không hợp lệ: {text!r}")
-    h, mi, s, frac = m.groups()
-    return int(h) * 3600 + int(mi) * 60 + int(s) + (int((frac or "0").ljust(3, "0")) / 1000)
+    sign, h, mi, s, frac = m.groups()
+    sec = int(h or 0) * 3600 + int(mi) * 60 + int(s) + int((frac or "0")[:3].ljust(3, "0")) / 1000
+    return -sec if sign else sec
+
+
+def tach_dong(raw: str) -> list[str]:
+    """Split into lines, accepting LF, CRLF, CR and the doubled CRCRLF that some tools write."""
+    return re.sub(r"\r+\n|\r", "\n", raw).split("\n")
+
+
+def la_dong_moc(line: str) -> re.Match | None:
+    """The match for a 'start --> end' timing line, otherwise None."""
+    return _TIMING.search(line) if "-->" in line else None
+
+
+def bo_dong_trong(text: str | None) -> str:
+    """Cue text without blank lines: a blank line ends the cue in both SRT and WebVTT, so the rest would be lost."""
+    return "\n".join(x for x in tach_dong((text or "").strip()) if x.strip())
+
+
+def bo_the_vtt(text: str) -> str:
+    """Drop the tags only WebVTT has (voice, class, language, ruby, inline timestamps); <i>, <b>, <u> stay."""
+    return _VTT_TAG.sub("", text)
 
 
 def parse_srt(raw: str) -> list[Cue]:
     cues: list[Cue] = []
-    for block in re.split(r"\n\s*\n", raw.replace("\r\n", "\n").replace("\r", "\n").strip()):
-        lines = [x for x in block.split("\n") if x.strip()]
-        k = next((i for i, x in enumerate(lines) if "-->" in x), None)
-        if k is None:
-            continue
-        m = _ARROW.search(lines[k])
-        if not m:
-            continue
-        try:
-            start, end = parse_time(m.group(1)), parse_time(m.group(2))
-        except ValueError:
-            continue
-        text = "\n".join(x.strip() for x in lines[k + 1:])
-        cues.append(Cue(len(cues) + 1, start, max(start, end), text))
+    text: list[str] | None = None  # lines of the open cue; None after a blank line
+    blocks: list[list[str]] = []
+    for line in tach_dong(raw.lstrip("\ufeff")):
+        m = la_dong_moc(line)
+        if m:
+            if text and text[-1].isdecimal():  # no blank line between cues: this is the number of the new cue
+                text.pop()
+            start, end = max(0.0, parse_time(m.group(1))), parse_time(m.group(2))
+            cues.append(Cue(len(cues) + 1, start, max(start, end)))
+            text = []
+            blocks.append(text)
+        elif not line.strip():
+            text = None
+        elif text is not None:
+            text.append(line.strip())
+    for c, lines in zip(cues, blocks, strict=True):
+        c.text = "\n".join(lines)
     return cues
 
 
 def to_srt(cues: list[Cue]) -> str:
     out = []
     for i, c in enumerate(cues, 1):
-        out.append(f"{i}\n{fmt_time(c.start)} --> {fmt_time(c.end)}\n{(c.text or '').strip()}\n")
+        out.append(f"{i}\n{fmt_time(c.start)} --> {fmt_time(c.end)}\n{bo_dong_trong(bo_the_vtt(c.text or ''))}\n")
     return "\n".join(out)
