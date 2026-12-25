@@ -16,5 +16,8 @@ authors = [{ name = "anhtahaylove" }]
 qt = ["PySide6-Essentials"]
 hw = ["psutil"]
 
+[project.scripts]
+vimediakit = "vimediakit.__main__:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
