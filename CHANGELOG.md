@@ -13,7 +13,8 @@
 - `gop_cau` and `tach_cau` keep the translation (`dich`).
 - Model download: a full disk stops at once with a clear message instead of six "unstable network" retries; the free-space check counts
   the part already downloaded, so a resume on a nearly full disk works; a `.part` file the server refuses to continue is started again;
-  a Wi-Fi sign-in page gives `KhongTruyCap` instead of a JSON error; cancelling also works while waiting.
+  a Wi-Fi sign-in page gives `KhongTruyCap` instead of a JSON error and never overwrites a partial download; cancelling also works
+  while waiting and on a slow connection.
 - `HF_ENDPOINT` accepts plain `http://` only for `localhost` and `127.0.0.1`, no longer for host names that merely start that way.
 
 ## 0.1.1
