@@ -26,7 +26,8 @@ def doc_van_ban(path: str, chac_chan: bool = False) -> str:
     """Read a text file, trying in turn utf-16 (with or without a BOM), utf-8-sig, cp1258 (Windows Vietnamese), cp1252, latin-1.
     A UTF-8 file with a few damaged bytes is still read as UTF-8 (U+FFFD marks the damage).
     Any bytes are valid in the 8-bit encodings, so a Chinese or Russian file gives garbage there. With `chac_chan`, text from them
-    that has letters outside the Vietnamese alphabet raises UnicodeError instead."""
+    that has letters outside the Vietnamese alphabet raises UnicodeError instead (a file of
+    only a few characters can still be mistaken for Vietnamese)."""
     with open(path, "rb") as f:
         raw = f.read()
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -49,8 +50,10 @@ def doc_van_ban(path: str, chac_chan: bool = False) -> str:
         except UnicodeDecodeError:
             continue
         if chac_chan and not all(_la_chu_viet(ch) for ch in text if ch > "\x7f" and (ch.isalpha() or unicodedata.combining(ch))):
-            raise UnicodeError(f"không nhận ra mã hoá của {os.path.basename(path)}")
+            break
         return text
+    if chac_chan:
+        raise UnicodeError(f"không nhận ra mã hoá của {os.path.basename(path)}")
     return raw.decode("latin-1")
 
 
