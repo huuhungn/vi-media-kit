@@ -11,6 +11,7 @@ timeout when the network is flaky (Xet CDN), and runs several threads that are h
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import http.client
 import json
@@ -20,6 +21,7 @@ import shutil
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 
@@ -52,8 +54,12 @@ def _want(fn: str) -> bool:
 
 
 def _check_endpoint(ep: str) -> None:
-    low = ep.lower()
-    if not (low.startswith("https://") or low.startswith("http://127.0.0.1") or low.startswith("http://localhost")):
+    try:
+        u = urllib.parse.urlsplit(ep)
+        ok = u.scheme == "https" or (u.scheme == "http" and u.hostname in ("127.0.0.1", "localhost"))
+    except ValueError:
+        ok = False
+    if not ok:
         raise TaiModelError(f"HF_ENDPOINT phải là https:// (đang là {ep}).")
 
 
@@ -78,9 +84,11 @@ def thong_tin(repo: str, endpoint: str | None = None) -> tuple[str, list[dict]]:
     try:
         with _open(f"{ep}/api/models/{repo}?blobs=true", timeout=30) as r:
             d = json.load(r)
+        if not isinstance(d, dict):
+            raise ValueError("phản hồi không phải thông tin model")
     except urllib.error.HTTPError as e:
         raise TaiModelError(f"Hugging Face trả lỗi {e.code} khi hỏi model {repo}.") from e
-    except (urllib.error.URLError, TimeoutError, OSError) as e:
+    except (OSError, http.client.HTTPException, ValueError) as e:  # ValueError: not JSON, e.g. a Wi-Fi sign-in page
         raise KhongTruyCap(f"Không kết nối được tới {ep} ({e}).") from e
     files = []
     for s in d.get("siblings") or []:
@@ -106,6 +114,12 @@ def _sha256(path: str) -> str:
     return h.hexdigest()
 
 
+def _da_co(part: str, size: int) -> int:
+    """Bytes of an interrupted download that will be reused (a .part file larger than the real file is thrown away)."""
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    return have if have <= size else 0
+
+
 def _tai_file(url: str, dst: str, size: int, sha256: str, step: Callable[[int], None], cancel: Callable[[], bool],
               on_log: Callable[[str], None]) -> None:
     part = dst + ".part"
@@ -122,13 +136,16 @@ def _tai_file(url: str, dst: str, size: int, sha256: str, step: Callable[[int], 
             with _open(url, hdr) as r:
                 mode = "ab" if have and getattr(r, "status", 200) == 206 else "wb"
                 if mode == "wb":
+                    # a sign-in or error page sent with status 200 must not replace what is already downloaded
+                    if r.headers.get_content_type() == "text/html" or (size and r.headers.get("Content-Length") not in (None, str(size))):
+                        raise http.client.HTTPException("máy chủ trả về nội dung khác")
                     have = 0
                 step(have)
                 with open(part, mode) as f:
                     while True:
                         if cancel():
                             raise TaiModelError("Đã huỷ tải model.")
-                        b = r.read(_CHUNK)
+                        b = r.read1(_CHUNK)  # returns what has arrived, so cancelling is quick on a slow network too
                         if not b:
                             break
                         f.write(b)
@@ -137,12 +154,16 @@ def _tai_file(url: str, dst: str, size: int, sha256: str, step: Callable[[int], 
         except TaiModelError:
             raise
         except urllib.error.HTTPError as e:
-            if e.code == 416 and size and have == size:  # the .part file is already complete, the server has nothing left to send
-                break
+            if e.code == 416 and have:  # the server cannot continue this .part file: start the file again
+                os.remove(part)
+                on_log("   ⚠ Máy chủ không cho nối tiếp file tải dở → tải lại file này từ đầu")
+                continue
             if e.code in (401, 403, 404):
                 raise TaiModelError(f"Hugging Face từ chối tải {os.path.basename(dst)} (mã {e.code}).") from e
             last = e
         except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, OSError) as e:
+            if getattr(e, "errno", None) in (errno.ENOSPC, errno.EDQUOT):
+                raise TaiModelError("Ổ đĩa đã đầy. Giải phóng dung lượng rồi tải lại; phần đã tải được giữ để nối tiếp.") from e
             last = e
         else:
             if not size or os.path.getsize(part) == size:
@@ -150,7 +171,10 @@ def _tai_file(url: str, dst: str, size: int, sha256: str, step: Callable[[int], 
             last = RuntimeError("tải thiếu dung lượng")
         if attempt < RETRIES:
             on_log(f"   ⚠ Mạng chập chờn ({str(last)[:80]}) → thử lại lần {attempt + 1}/{RETRIES}, nối tiếp từ chỗ dở")
-            time.sleep(min(2 ** attempt, 10))
+            for _ in range(min(2 ** attempt, 10) * 4):
+                if cancel():
+                    raise TaiModelError("Đã huỷ tải model.")
+                time.sleep(0.25)
     else:
         raise TaiModelError(f"Tải {os.path.basename(dst)} thất bại sau {RETRIES} lần thử: {last}")
     if sha256 and _sha256(part) != sha256:
@@ -167,7 +191,9 @@ def tai(name: str, repo: str, models_dir: str, on_progress: Callable[[int, str],
     if not lock.acquire(blocking=False):
         # another thread is already downloading the same model: wait, then reuse the result (the download function will see the files are complete)
         (on_log or (lambda s: None))(f"   Đang có một lần tải '{name}' khác, chờ…")
-        lock.acquire()
+        while not lock.acquire(timeout=0.3):
+            if should_cancel and should_cancel():
+                raise TaiModelError("Đã huỷ tải model.")
     try:
         return _tai_locked(name, repo, models_dir, on_progress, on_log, should_cancel)
     finally:
@@ -190,8 +216,9 @@ def _tai_locked(name: str, repo: str, models_dir: str, on_progress, on_log, shou
     todo = sum(f["size"] for f in need)
     if need:
         free = shutil.disk_usage(models_dir).free
-        if free < todo + 200 * 1048576:
-            raise TaiModelError(f"Không đủ chỗ trống: cần ≈ {todo // 1048576 + 200} MB, ổ đĩa còn {free // 1048576} MB.")
+        con_thieu = todo - sum(_da_co(os.path.join(snap, f["name"]) + ".part", f["size"]) for f in need)
+        if free < con_thieu + 200 * 1048576:
+            raise TaiModelError(f"Không đủ chỗ trống: cần ≈ {con_thieu // 1048576 + 200} MB, ổ đĩa còn {free // 1048576} MB.")
         log(f"Tải model '{name}' ({total // 1048576} MB) từ {ep.split('//')[-1]}…")
     done_before = start_done = total - todo
     t0 = time.time()
